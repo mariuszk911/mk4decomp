@@ -1238,6 +1238,17 @@ void MK4_GameFrame(void)
          * is the same publish-then-download pair MK4_BOOT_MATCH runs at frame
          * 9: source slots to live slots, clear the pause flag, then
          * DownloadPlayerChar per player. Diagnostic only. */
+        /* MK4_FRONTEND_GM0=<frame>: from that frame on, hold gameMode at 0.
+         * GameTick gates its whole per-player block on `g_gameMode == 0`, so
+         * while the loading tick still owns the world at 0x4a42e0 the fighters
+         * are never ticked - and the fight-script VM, which is what assigns
+         * their +0x24 animation record, only ever sees the groups the pump
+         * walks. On the boot-match path gameMode reads 0 at frame 130, right
+         * after its match init, which is why its fighters animate. Diagnostic
+         * only. */
+        { const char *at = getenv("MK4_FRONTEND_GM0");
+          if (at && frame >= atoi(at))
+              *MK4_VA(unsigned int, 0x543800u) = 0; }
         { const char *at = getenv("MK4_FRONTEND_DL");
           if (at && frame == atoi(at)) {
               extern void DownloadPlayerChar(void);

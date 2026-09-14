@@ -183,9 +183,24 @@ static void vm_unknown_op(unsigned int op, unsigned int target)
  * groups, 0x14915c and 0x14917d at frames 1932 and 2151, and never for the
  * fight's groups after its match init at 3000 - with or without a per-player
  * download first. So the VM runs on both paths and simply never picks up the
- * fight's groups on the front-end one. Why is the open question, and it is a
- * far smaller one than the matchstart cluster, which turned out to be dead
- * code. */
+ * fight's groups on the front-end one.
+ *
+ * AND THE REASON IS gameMode, which ties this to the blocker already known
+ * from the loading chain. g_groupHead is 0x54205c - the per-dispatch scratch -
+ * so the VM only ever sees groups the pump is walking. GameTick gates its
+ * whole per-player block, the one that walks the fighters, on
+ * `g_gameMode == 0`. Boot-match reads gameMode 0 at frame 130, right after its
+ * match init at 120, which is exactly why its fighters are ticked and given
+ * animations at 121. The front-end path sits at 0x4a42e0 - the loading tick
+ * still owning the world - and skips the block entirely.
+ *
+ * So the sequencer's node being gated out of the pump and the fighters never
+ * animating are the SAME root cause, not two problems.
+ *
+ * It cannot be forced: MK4_FRONTEND_GM0, which holds gameMode at 0 from a
+ * given frame, produces no frame at all - the loading tick needs to own the
+ * world while it runs. The fix has to be the loading chain completing and
+ * releasing gameMode on its own. */
 static void vm_anim_mark(int site, unsigned int grp, unsigned int anim)
 {
     extern void SDL_Log(const char *, ...);
