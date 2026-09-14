@@ -87,6 +87,7 @@ extern int BootChainPushAddSignFlag();
 extern int SetJmp_CallPauseScaledStoreAdd();
 extern int CallPauseScaledStoreAdd();
 extern int BootMStackBracket3SubdispatchPair();
+extern int BootSubdispatchChild_00407a70();
 extern int BootChainStreamWalkExtract();
 extern int ExtractBitsToVec3();
 extern int ThreeChan11BitPack();
@@ -499,6 +500,8 @@ extern int SlotPhaseDispatcherBigSwitch();
 extern int Thunk_GuardedDoubleCallSetJmp();
 extern int GuardedDoubleCallSetJmp();
 extern int GuardedSeq_MStackNegAwareMul10Pair_then_ChainTableWalkStore();
+extern int CallPauseTriCmpJmp();
+extern int Push84CallTestInstallJmp();
 extern int SetJmp_AlarmCountdownInstall_004609c0();
 extern int SetJmp_AlarmCountdownInstall_004609d0();
 extern int AlarmCountdownInstall();
@@ -568,14 +571,22 @@ extern int MStackInstallBodyChain();
 extern int BodyChainState_0046a3e0();
 extern int RoundIntroSwap_0046a4d0();
 extern int CallPauseCmpStateJmp();
+extern int GuardedPushCall_CopyJmp_then_ArgSarStoreJmp_0046a560();
 extern int PushArgClearSetCallJmp();
 extern int StateRemapPackedInstall();
 extern int StateRemapFsm_0046b3b0();
 extern int StateRemapTail_0046b490();
+extern int Install3StateRouterTail();
+extern int RouterScriptEntry_0046b600();
 extern int FiveCallGuardSetTail();
 extern int ScaledChainNegStore();
 extern int DualFieldAddSubStore();
+extern int CjInstallSelfRouter();
 extern int StateDispatchYield();
+extern int MstackPopScaledChainPlusThunks();
+extern int ReactionThunk80004_00471310();
+extern int ReactionThunk80000_00471320();
+extern int ReactionThunk80001_00471330();
 extern int Wrapper_ArgSarStoreJmp_004eba28();
 extern int MStackBracketedStoreTwoCall();
 extern int GuardedSeq_MStackCall_then_CallSetPause_00471670();
@@ -719,6 +730,7 @@ extern int StateInstallOrForward_0048e6e0();
 extern int ArgSarAddDerefJmp();
 extern int ScaledChain3c74Jmp();
 extern int Wrapper_IterLoad_0048fd30_004f12a0();
+extern int CjMaskedFlagProbe();
 extern int CopyJmp_ScaledSubStore_g_currentNodeIdx();
 extern int ScaledSubStore();
 extern int CopyJmp_SlotCmp3way_g_currentNodeIdx();
@@ -731,6 +743,7 @@ extern int InstallSelfOrCmpJmp();
 extern int GuardedDirtyXformFromTable();
 extern int ScaledInit_GuardedDirtyXformFromTable_g_scaledInit();
 extern int ScaledChainCallPauseSetJmp();
+extern int ScaledChain3c74();
 extern int Wrapper_IterLoad_0048fd30_004f12a8();
 extern int SwapOrPassSet();
 extern int DualGatedStateYield();
@@ -751,6 +764,7 @@ extern int ScaledAndAlfb();
 extern int ScaledAndAlfe();
 extern int ScaledXorStore_004903b0();
 extern int ScaledOrStore_004903d0();
+extern int PushPopState70Mask();
 extern int ScaledMove48to58();
 extern int ScaledZeroFour();
 extern int ZeroThreeSlots_00490780();
@@ -1236,6 +1250,7 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x4078e0u, (void*)SetJmp_CallPauseScaledStoreAdd},
     {0x4078f0u, (void*)CallPauseScaledStoreAdd},
     {0x407920u, (void*)BootMStackBracket3SubdispatchPair},
+    {0x407a70u, (void*)BootSubdispatchChild_00407a70},
     {0x407ae0u, (void*)BootChainStreamWalkExtract},
     {0x407c00u, (void*)ExtractBitsToVec3},
     {0x407c60u, (void*)ThreeChan11BitPack},
@@ -1648,6 +1663,8 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x460250u, (void*)Thunk_GuardedDoubleCallSetJmp},
     {0x460260u, (void*)GuardedDoubleCallSetJmp},
     {0x4605b0u, (void*)GuardedSeq_MStackNegAwareMul10Pair_then_ChainTableWalkStore},
+    {0x460910u, (void*)CallPauseTriCmpJmp},
+    {0x460940u, (void*)Push84CallTestInstallJmp},
     {0x4609c0u, (void*)SetJmp_AlarmCountdownInstall_004609c0},
     {0x4609d0u, (void*)SetJmp_AlarmCountdownInstall_004609d0},
     {0x4609e0u, (void*)AlarmCountdownInstall},
@@ -1717,14 +1734,22 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x46a3e0u, (void*)BodyChainState_0046a3e0},
     {0x46a4d0u, (void*)RoundIntroSwap_0046a4d0},
     {0x46a520u, (void*)CallPauseCmpStateJmp},
+    {0x46a560u, (void*)GuardedPushCall_CopyJmp_then_ArgSarStoreJmp_0046a560},
     {0x46a580u, (void*)PushArgClearSetCallJmp},
     {0x46b360u, (void*)StateRemapPackedInstall},
     {0x46b3b0u, (void*)StateRemapFsm_0046b3b0},
     {0x46b490u, (void*)StateRemapTail_0046b490},
+    {0x46b4e0u, (void*)Install3StateRouterTail},
+    {0x46b600u, (void*)RouterScriptEntry_0046b600},
     {0x46f6b0u, (void*)FiveCallGuardSetTail},
     {0x470310u, (void*)ScaledChainNegStore},
     {0x470340u, (void*)DualFieldAddSubStore},
+    {0x470480u, (void*)CjInstallSelfRouter},
     {0x471190u, (void*)StateDispatchYield},
+    {0x471250u, (void*)MstackPopScaledChainPlusThunks},
+    {0x471310u, (void*)ReactionThunk80004_00471310},
+    {0x471320u, (void*)ReactionThunk80000_00471320},
+    {0x471330u, (void*)ReactionThunk80001_00471330},
     {0x471340u, (void*)Wrapper_ArgSarStoreJmp_004eba28},
     {0x4714e0u, (void*)MStackBracketedStoreTwoCall},
     {0x471670u, (void*)GuardedSeq_MStackCall_then_CallSetPause_00471670},
@@ -1868,6 +1893,7 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x48e710u, (void*)ArgSarAddDerefJmp},
     {0x48e780u, (void*)ScaledChain3c74Jmp},
     {0x48ec20u, (void*)Wrapper_IterLoad_0048fd30_004f12a0},
+    {0x48ecf0u, (void*)CjMaskedFlagProbe},
     {0x48ee80u, (void*)CopyJmp_ScaledSubStore_g_currentNodeIdx},
     {0x48ee90u, (void*)ScaledSubStore},
     {0x48ef90u, (void*)CopyJmp_SlotCmp3way_g_currentNodeIdx},
@@ -1880,6 +1906,7 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x48f6d0u, (void*)GuardedDirtyXformFromTable},
     {0x48f720u, (void*)ScaledInit_GuardedDirtyXformFromTable_g_scaledInit},
     {0x48f8e0u, (void*)ScaledChainCallPauseSetJmp},
+    {0x48f910u, (void*)ScaledChain3c74},
     {0x48fbc0u, (void*)Wrapper_IterLoad_0048fd30_004f12a8},
     {0x48fbf0u, (void*)SwapOrPassSet},
     {0x48fc80u, (void*)DualGatedStateYield},
@@ -1900,6 +1927,7 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x490390u, (void*)ScaledAndAlfe},
     {0x4903b0u, (void*)ScaledXorStore_004903b0},
     {0x4903d0u, (void*)ScaledOrStore_004903d0},
+    {0x490650u, (void*)PushPopState70Mask},
     {0x490720u, (void*)ScaledMove48to58},
     {0x490740u, (void*)ScaledZeroFour},
     {0x490780u, (void*)ZeroThreeSlots_00490780},

@@ -302,7 +302,7 @@ void BootMStackBracket3SubdispatchPair(void)
       extern unsigned int g_mk4FrameNo;
       static int tr = -1; static unsigned n;
       if (tr < 0) tr = getenv("MK4_TRACE_POSE") != 0;
-      if (tr && ++n % 200 == 1) {
+      if (tr && (++n <= 3u || (n % 200u) == 1u || getenv("MK4_TRACE_POSE_ALL"))) {
           extern int dladdr(const void *, void *);
           struct { const char *fn; void *fb; const char *sn; void *sa; } di;
           void *ra = __builtin_return_address(0);

@@ -53,8 +53,13 @@ void StoreTwoCall(unsigned int handler_va, unsigned int worktype)
       static int tr = -1; static unsigned n;
       if (tr < 0) tr = getenv("MK4_TRACE_INSTALL") != 0;
       if (tr && n < 200) { n++;
-          SDL_Log("INSTALL cb=%08x wt=%x -> node=%x (by node=%x)",
-                  handler_va, worktype, g_currentNodeIdx, g_baseSel); } }
+          /* g_eventQueueEnd is what AllocateNode just copied into the new
+           * node's +0x24 - the vec-chain / list head its handler will read
+           * through on every dispatch. A zero here is a crash deferred to
+           * the first dispatch, not to this call. */
+          SDL_Log("INSTALL cb=%08x wt=%x -> node=%x (by node=%x) +0x24=%x",
+                  handler_va, worktype, g_currentNodeIdx, g_baseSel,
+                  *MK4_VA(unsigned int, 0x542054u)); } }
 #endif
 }
 #else

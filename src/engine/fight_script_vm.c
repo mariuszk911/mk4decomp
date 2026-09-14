@@ -160,6 +160,16 @@ static void vm_unknown_op(unsigned int op, unsigned int target)
         SDL_Log("VMOP %u -> 0x%08x unconverted (foreign cluster) - stream held",
                 op, target);
     }
+    /* Re-arm the VM itself so the retry actually happens. Without this the
+     * node keeps whatever callback brought it here - the tagged-pop
+     * trampoline 0x429680 after a script tail - and that trampoline pops a
+     * continuation every other frame with nothing pushed back: +4 walks
+     * down through the node header into the previous node's tail (TSTACK
+     * base-4, base-8, ... base-152) and the garbage it dispatches faults.
+     * Measured on the tower pair's script at 0x4eabb0: op 40 held at frame
+     * 2128, fault at 2218. */
+    NODE_W(g_baseSel, 8) = 0x459510u;
+    g_pendingNodeType = 1;
     g_framePauseFlag = 1;
 }
 
@@ -208,7 +218,7 @@ static void vm_anim_mark(int site, unsigned int grp, unsigned int anim)
     extern unsigned int g_mk4FrameNo;
     static int tr = -1; static unsigned n;
     if (tr < 0) tr = getenv("MK4_TRACE_VMANIM") != 0;
-    if (tr && n < 12) { n++;
+    if (tr) { n++;
         SDL_Log("VMANIM f=%u site=%d group=%x anim=%08x", g_mk4FrameNo, site,
                 grp, anim); }
 }
@@ -574,9 +584,11 @@ void PendingMatch_00459510(void)
           if (t < 0) t = getenv("MK4_TRACE_VM") != 0;
           if (t) {
               (void)hist;
-              if (hn < 400u)
-                  SDL_Log("VM[%u] op=%u w=%08x pc=%06x cam=%06x", hn,
-                          op, w, NODE_W(g_baseSel, 0x48) - 1u, g_baseSel);
+              { extern unsigned int g_mk4FrameNo; static int all = -1;
+                if (all < 0) all = getenv("MK4_TRACE_VM_ALL") != 0;
+                if (hn < 400u || all)
+                    SDL_Log("VM[%u] f=%u op=%u w=%08x pc=%06x cam=%06x", hn,
+                            g_mk4FrameNo, op, w, NODE_W(g_baseSel, 0x48) - 1u, g_baseSel); }
               hn++; } }
 #endif
         g_walkCallback = op;

@@ -21,6 +21,10 @@ extern void MK4_StubHit(const char *);
     __attribute__((weak)) void name(int a) { (void)a; MK4_StubHit(#name); }
 
 FRONTIER_STUB(RunBlockFsmCluster)
+/* HitReactionStateCluster 0x4335f0 (682b): the CPU fighter's controller,
+ * entered from CjInstallSelfRouter when the player's active word is 0. Its
+ * twin lives in an unlinked shell with host-pointer lifts; next in line. */
+FRONTIER_STUB(HitReactionStateCluster)
 FRONTIER_STUB(RoundStartCluster_RemapWalkAndJmp)
 FRONTIER_STUB(InstallSelfStateMachine_SwapOrPassSet)
 FRONTIER_STUB(InstallSelfBootInit)

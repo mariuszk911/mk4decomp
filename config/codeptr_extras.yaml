@@ -188,3 +188,8 @@ entries:
   0x463220: PoseFnInstallCurrent_00463220    # packed sibling of PoseFnInstallDualCluster
   0x4baf40: TowerCellBillboard_004baf40      # the tower cell billboard, packed in Helper_TickAlt
   0x462df0: TowerSettleBeat_00462df0         # the tower's settle beat, packed in PendingMatch_SetWalkCurCallPauseDirty
+  0x46b600: RouterScriptEntry_0046b600      # packed at +0x120 of Install3StateRouterTail; entry 7 of the handler table at 0x4ec008
+  0x407a70: BootSubdispatchChild_00407a70     # stored in data (g_dispatchSave894); the child-group sibling of the subdispatch pair
+  0x471310: ReactionThunk80004_00471310     # packed in MstackPopScaledChainPlusThunks; reaction tables 0x4ebeb0 / 0x4ed8d8
+  0x471320: ReactionThunk80000_00471320     # packed in MstackPopScaledChainPlusThunks
+  0x471330: ReactionThunk80001_00471330     # packed in MstackPopScaledChainPlusThunks

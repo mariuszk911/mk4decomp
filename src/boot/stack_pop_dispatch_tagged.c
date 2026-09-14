@@ -36,5 +36,18 @@ void StackPopDispatchTagged(void) {
     ((ScenegraphNode *)MK4_PTR((g_baseSel * 4)))->install_flag = (unsigned int)((int)g_walkCallback >> 24);
     walk = (unsigned int)g_walkCallback & 0xffffff;
     g_walkCallback = (void (*)(void))walk;
+#ifdef TARGET_SDL
+    /* MK4_TRACE_TSTACK: every tagged pop. The pop does NOT store the new top;
+     * the continuation is expected to either re-push itself (install-self)
+     * or to commit the pop by writing +4. A continuation that does neither
+     * is re-run forever; one that commits without ever pushing walks +4 down
+     * below the stack base (node+0x88) into the previous node's tail. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; static int tr = -1;
+      if (tr < 0) tr = getenv("MK4_TRACE_TSTACK") != 0;
+      if (tr) SDL_Log("TSTACK f=%u node=%x top=%x(base+%d) walk=%06x tag=%x",
+                      g_mk4FrameNo, base * 4, top * 4, (int)(top * 4 - (base * 4 + 0x88)),
+                      walk, (unsigned int)(top ? *(unsigned int *)MK4_PTR(top * 4) >> 24 : 0)); }
+#endif
     ((void (*)(void))MK4_ResolveCode(walk))();
 }

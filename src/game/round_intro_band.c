@@ -132,7 +132,7 @@ void Install3WayCountdownGame(void)
       static unsigned n;
       /* the first few visits matter as much as the periodic ones - a
        * controller that runs once and stops was invisible at %40 */
-      if (getenv("MK4_TRACE_RIB") && (++n <= 3 || n % 40 == 0))
+      if (getenv("MK4_TRACE_RIB") && (++n <= 3 || n % 40 == 0 || getenv("MK4_TRACE_RIB_ALL")))
           SDL_Log("countdown visit %u cmd=%u slot80=%u timer=%u walk6c=0x%x phase=%u"
                   " node=%x cb=%08x q=%x",
                   n, cmd, g_slot80, g_roundCountdown, g_walkSlot6c, g_roundPhase,

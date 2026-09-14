@@ -40,6 +40,21 @@ void InitDispatchersJmp(void) {
         return;
     }
     g_gameMode = 0xffffffff;
+#ifdef TARGET_SDL
+    /* MK4_TRACE_ROOTINST: this is the root-flow install (handler 0x4200b0,
+     * work type 0x1000, via AllocNode). On the front-end path it fires
+     * ~85 frames after a match init and restarts the root FSM on top of the
+     * fight, tearing the fighters down. Name the frame and the caller. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; extern int dladdr(const void *, void *);
+      static int tr = -1; static unsigned n;
+      if (tr < 0) tr = getenv("MK4_TRACE_ROOTINST") != 0;
+      if (tr && n < 8) { n++;
+          struct { const char *fn; void *fb; const char *sn; void *sa; } di;
+          void *ra = __builtin_return_address(0);
+          SDL_Log("ROOTINST f=%u from %s", g_mk4FrameNo,
+                  (dladdr(ra, (void *)&di) && di.sn) ? di.sn : "?"); } }
+#endif
     g_walkCallback = (void (*)(void))2;
     g_tickFlagF = 2;
     g_eventQueueWorkType = 0;

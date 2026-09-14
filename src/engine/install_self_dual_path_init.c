@@ -128,6 +128,19 @@ extern void RunBlockFsmCluster(void);
 extern void ScaledClearJmp_InstallSelf3WayChainCmp(void);
 
 #ifdef NON_MATCHING
+
+/* MK4_ARENA aliases. The four staging words below were plain host externs,
+ * so this twin read and wrote the __DATA copies while every other file in
+ * the build reached the arena - the split-storage class `make
+ * split-globals-audit` exists to catch. The block has to sit ABOVE the code
+ * that uses it; one placed below compiles clean and does nothing. The
+ * __asm body under #else keeps the host symbols, which is what MASM wants. */
+#include "portable/mem_model.h"
+#define g_currentNodeIdx   (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
+#define g_baseSel          (*(unsigned int *)MK4_VA(unsigned int, 0x542060u))
+#define g_eventQueueChild  (*(unsigned int *)MK4_VA(unsigned int, 0x542080u))
+#define g_framePauseFlag   (*(unsigned int *)MK4_VA(unsigned int, 0x541e6cu))
+
 /* NATIVE twin, hand-written from the disassembly at 0x0049a2f0.
  *
  * The Ghidra lift this replaces could not be linked: it carried four separate

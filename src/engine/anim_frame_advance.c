@@ -48,7 +48,7 @@ void GuardedChainCmpDualBitXor(void)
       extern unsigned int g_mk4FrameNo;
       static int tr = -1; static unsigned n;
       if (tr < 0) tr = getenv("MK4_TRACE_POSE") != 0;
-      if (tr && ++n % 200 == 1)
+      if (tr && (++n <= 3u || (n % 200u) == 1u || getenv("MK4_TRACE_POSE_ALL")))
           SDL_Log("ANIM f=%u group=%x frame=%d len=%d %s", g_mk4FrameNo, group,
                   (int)frame, (int)MK4_NODE_AT(unsigned int, anim, 4),
                   ((int)frame >= (int)MK4_NODE_AT(unsigned int, anim, 4))

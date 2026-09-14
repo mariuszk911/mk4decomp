@@ -68,6 +68,21 @@ void MStackPushZeroCallPop(void) {
 }
 #endif
 
+#ifdef NON_MATCHING
+/* Same seam note as above. Reached for real once the fighter router runs:
+ * Install3StateRouterTail -> EsiInstallClampAddCall ramps 0x542088 and
+ * calls this every visit; the raw deref faulted at 0x53816c (top 0x14e05b)
+ * on the first visit, frame 2083 of the front-end path. */
+void MStackPushZeroCallPop_PendingMatch(void) {
+    g_matrixStackTop++;
+    *MK4_NODE(unsigned int, g_matrixStackTop) = g_eventQueueTotal;
+    g_eventQueueTotal = 0;
+    PendingMatch_00407d50();
+    if (g_framePauseFlag != 0) return;
+    g_eventQueueTotal = *MK4_NODE(unsigned int, g_matrixStackTop);
+    g_matrixStackTop--;
+}
+#else
 /* @addr 0x00407d00 */
 void MStackPushZeroCallPop_PendingMatch(void) {
     unsigned int top = g_matrixStackTop + 1;
@@ -80,3 +95,4 @@ void MStackPushZeroCallPop_PendingMatch(void) {
     g_eventQueueTotal = *(unsigned int *)(top * 4);
     g_matrixStackTop = top - 1;
 }
+#endif

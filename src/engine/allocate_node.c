@@ -133,6 +133,22 @@ void *AllocateNode(unsigned int type)
         MK4_NODE_AT(unsigned int, idx, f) = 0;
 
     g_nodeAllocCounter++;
+#ifdef TARGET_SDL
+    /* MK4_TRACE_ALLOC: every node allocation, including the AllocNode-direct
+     * callers that never pass through StoreTwoCall (the root-flow install,
+     * the tick's arm 3, ...). Prints the handler the node will run, the
+     * +0x24 list head it was given - a zero there is a fault deferred to the
+     * node's first dispatch - and the caller. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; extern int dladdr(const void *, void *);
+      static int tr = -1;
+      if (tr < 0) tr = getenv("MK4_TRACE_ALLOC") != 0;
+      if (tr) { struct { const char *fn; void *fb; const char *sn; void *sa; } di;
+          void *ra = __builtin_return_address(0);
+          SDL_Log("ALLOC f=%u node=%x handler=%08x wt=%x +0x24=%x from %s",
+                  g_mk4FrameNo, idx, type, g_eventQueueWorkType, g_eventQueueEnd,
+                  (dladdr(ra, (void *)&di) && di.sn) ? di.sn : "?"); } }
+#endif
     g_xformDirtyFlags &= ~5u;
     return node;
 }

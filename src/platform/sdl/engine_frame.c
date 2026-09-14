@@ -1246,6 +1246,28 @@ void MK4_GameFrame(void)
          * walks. On the boot-match path gameMode reads 0 at frame 130, right
          * after its match init, which is why its fighters animate. Diagnostic
          * only. */
+        /* MK4_FRONTEND_NOWORLD=<frame>: clear the world re-init flag 0x543810
+         * at that frame. It is what the loading tick's arm 1 consumes, and
+         * that arm ends by installing the ROOT FLOW controller (0x4200b0) via
+         * AllocNode - which takes the shared root slot 0x53e368 and overwrites
+         * the match sequencer's countdown re-arm parked there, collapsing the
+         * fight ~85 frames after it starts (SLOT0 trace). Boot-match survives
+         * because its fight lands before that arm runs. Diagnostic: does
+         * suppressing arm 1 let the countdown get its command-1 visit? */
+        { const char *at = getenv("MK4_FRONTEND_NOWORLD");
+          if (at && frame >= atoi(at)) {       /* held, not a one-shot: the
+              title state re-publishes the flag once the menu is back */
+              if (frame == atoi(at)) SDL_Log("frontend-noworld: holding 0x543810 at 0 from frame %d", frame);
+              *MK4_VA(unsigned int, 0x543810u) = 0; } }
+        /* MK4_FRONTEND_NOAUDIO=<frame>: hold the audio-publish flag 0x543814
+         * at 0 from that frame. It is the loading tick's arm 2, which calls
+         * AudioInitSequence -> StoreTwoCall(0x4202c0) -> the trampoline ->
+         * the match sequencer restarting from state 0, whose entry re-stages
+         * the fight and destroys the fighters that were just spawned. The
+         * menu's title state re-publishes this flag while a match is up.
+         * Diagnostic, paired with MK4_FRONTEND_NOWORLD. */
+        { const char *at = getenv("MK4_FRONTEND_NOAUDIO");
+          if (at && frame >= atoi(at)) *MK4_VA(unsigned int, 0x543814u) = 0; }
         { const char *at = getenv("MK4_FRONTEND_GM0");
           if (at && frame >= atoi(at))
               *MK4_VA(unsigned int, 0x543800u) = 0; }
