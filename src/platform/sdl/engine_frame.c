@@ -519,6 +519,27 @@ void MK4_GameFrame(void)
               SDL_Log("select: idle counter forced to 1 at frame %d", frame);
           } }
 
+        /* MK4_POKE=<frame>:<va>=<hex>,<va>=<hex>,... - write arena dwords
+         * once, at that frame. The ablation tool: clearing a fighter handle
+         * and diffing the frame is the only way to ask "is this thing
+         * DRAWN", and a spatial diff of two free runs answers nothing (the
+         * scene is animated). Pair it with MK4_FIXED_STEP=1 so the control
+         * run is byte-identical to itself. */
+        { const char *spec = getenv("MK4_POKE");
+          if (spec) { const char *p2 = spec; int f = 0;
+            while (*p2 >= '0' && *p2 <= '9') f = f * 10 + (*p2++ - '0');
+            if (f == (int)frame) { if (*p2 == ':') p2++;
+                while (*p2) { unsigned int va = 0, val = 0;
+                    while ((*p2 >= '0' && *p2 <= '9') || (*p2 >= 'a' && *p2 <= 'f'))
+                        va = va * 16u + (unsigned)(*p2 <= '9' ? *p2 - '0' : *p2 - 'a' + 10), p2++;
+                    if (*p2 == '=') p2++;
+                    while ((*p2 >= '0' && *p2 <= '9') || (*p2 >= 'a' && *p2 <= 'f'))
+                        val = val * 16u + (unsigned)(*p2 <= '9' ? *p2 - '0' : *p2 - 'a' + 10), p2++;
+                    if (va) { SDL_Log("POKE %06x: %08x -> %08x", va,
+                                      *MK4_VA(unsigned int, va), val);
+                              *MK4_VA(unsigned int, va) = val; }
+                    if (*p2 == ',') p2++; else break; } } } }
+
         /* MK4_TRACE_GLOBALS=<frame>:<va>,<va>,... - print a handful of arena
          * dwords once, at that frame. For answering "which branch would this
          * take" without having to convert the function first. */
