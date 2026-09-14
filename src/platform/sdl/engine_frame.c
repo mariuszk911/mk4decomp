@@ -1316,6 +1316,43 @@ void MK4_GameFrame(void)
               StoreTwoCall(0x4228b0, 0x11);
               *MK4_VA(unsigned int, 0x543800u) = 0xffffffffu;
               SDL_Log("frontend-fight: match init scheduled at frame %d", frame); } }
+        /* MK4_FRONTEND_SKEL=<frame>[:<cursor>] - install the skeleton pump
+         * (0x49db40) on a controller at that frame, the way the match-init
+         * band would. The fighters' bone track records are all zero on
+         * every path measured so far, which is why the models emit ~5100
+         * degenerate draw records a window and not one pixel; the pump is
+         * what fills them. Its list cursor is 0x542058; pass a second
+         * field to seed it. A frame hook CANNOT call the band directly -
+         * g_baseSel is walk-local - so this goes through StoreTwoCall like
+         * every other installer.
+         *
+         * MEASURED, and it is not enough: the pump DOES run from here and
+         * walks the real list the download band built - cursor 0x542058 =
+         * 0x149264, entries [0x149285, 0x14e01c, 0] - but the first
+         * template faults inside FramePauseScaledStore
+         * (SkelPump -> SkelAnimUpdaterCluster -> PushSetXfmMaskCallPop ->
+         * BootDispatchSlotInit -> DispatcherComplex260). StoreTwoCall hands
+         * the pump a FRESH node, so the controller block it copies onto the
+         * group (+0x38..0x4c -> +0x54..0x74) is whatever the staging words
+         * happened to hold. The band has to be installed by the match-init
+         * band on the fighter's own controller - MatchStartFsmCluster, still
+         * absent from the native build. Kept because it proves the pump and
+         * its list are both live and names the exact leaf that needs the
+         * right context. */
+        { const char *at = getenv("MK4_FRONTEND_SKEL");
+          if (at && frame == atoi(at)) {
+              extern void StoreTwoCall(int, int);
+              const char *c = at; unsigned int cur = 0;
+              while (*c && *c != ':') c++;
+              if (*c == ':') { c++;
+                  while ((*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'f'))
+                      cur = cur * 16u + (unsigned)(*c <= '9' ? *c - '0'
+                                                             : *c - 'a' + 10), c++; }
+              if (cur) *MK4_VA(unsigned int, 0x542058u) = cur;
+              StoreTwoCall(0x49db40, 0x11);
+              SDL_Log("frontend-skel: skeleton pump scheduled at frame %d,"
+                      " cursor=%08x", frame,
+                      *MK4_VA(unsigned int, 0x542058u)); } }
         { const char *at = getenv("MK4_FRONTEND_PRESS");
           if (at && frame == atoi(at)) {
               extern void MK4_NativeFakeKeyPress(int, int);
