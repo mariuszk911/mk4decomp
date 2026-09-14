@@ -353,6 +353,22 @@ void MK4_GameFrame(void)
                 *MK4_VA(unsigned int, 0x543814u) = 1;   /* audio publish */
                 *MK4_VA(unsigned int, 0x4d50b4u) |= 4u;
             }
+            /* ... and take them back DOWN the next frame. Screen_Loading_Tick
+             * consumes each work arm one-shot, but on the front-end path that
+             * tick is not installed until the match loads - so a flag raised
+             * here at frame 8 was still up 2000 frames later, and the match's
+             * own loading tick read the stale world arm and reinstalled the
+             * ROOT FSM on top of the fight. That is what tore the match down
+             * about 85 frames in (ROOTINST f=2083 from Screen_Loading_Tick)
+             * and dropped the game back to a mode-select menu drawn over the
+             * effects atlas. Measured: clearing them at frame 9 leaves the
+             * menu gate at 302232 px and the fight alive past frame 4000,
+             * with no ROOTINST at all and no need for MK4_FRONTEND_NOWORLD /
+             * NOAUDIO. See [[feedback-port-scaffold-env-gates]]. */
+            if (frame == 9) {
+                *MK4_VA(unsigned int, 0x543810u) = 0;
+                *MK4_VA(unsigned int, 0x543814u) = 0;
+            }
             if (frame == atoi(at)) {
                 extern void StoreTwoCall(int, int);
                 *MK4_VA(unsigned int, 0x541e6cu) = 0;
