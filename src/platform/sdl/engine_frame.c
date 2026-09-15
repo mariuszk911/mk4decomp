@@ -1342,19 +1342,32 @@ void MK4_GameFrame(void)
          * g_baseSel is walk-local - so this goes through StoreTwoCall like
          * every other installer.
          *
-         * MEASURED, and it is not enough: the pump DOES run from here and
-         * walks the real list the download band built - cursor 0x542058 =
-         * 0x149264, entries [0x149285, 0x14e01c, 0] - but the first
-         * template faults inside FramePauseScaledStore
-         * (SkelPump -> SkelAnimUpdaterCluster -> PushSetXfmMaskCallPop ->
-         * BootDispatchSlotInit -> DispatcherComplex260). StoreTwoCall hands
-         * the pump a FRESH node, so the controller block it copies onto the
-         * group (+0x38..0x4c -> +0x54..0x74) is whatever the staging words
-         * happened to hold. The band has to be installed by the match-init
-         * band on the fighter's own controller - MatchStartFsmCluster, still
-         * absent from the native build. Kept because it proves the pump and
-         * its list are both live and names the exact leaf that needs the
-         * right context. */
+         * MEASURED TWICE, and a frame hook cannot do it. The pump DOES run
+         * from here and walks the real list the download band built -
+         * cursor 0x542058 = 0x149264, entries [0x149285, 0x14e01c, 0] -
+         * but SkelAnimUpdaterCluster faults on the FIRST template, in the
+         * PushSetXfmMaskCallPop that resolves template[0].
+         *
+         * The staging above is copied from the only installer in the image
+         * that has this shape, MStackPush4VecInitPop4 (0x471350, 385b): it
+         * puts the group in 0x542054 (AllocateNode copies that into the new
+         * node's +0x24) and 0x54207c = 0xc1, then calls
+         * StoreTwoCall(0x49db40, 0xc0). WORK TYPE 0xc0 - all sixteen sites
+         * in the image use 0xc0, and the first version of this gate used
+         * 0x11, which was simply wrong. The list cursor is left alone: the
+         * installer copies 0x542070 into 0x542058 because in the real flow
+         * that word holds the list, and here it holds frame-loop scratch.
+         *
+         * What is still missing is the CONSTRUCTOR context. These sixteen
+         * installers are entity constructors selected out of descriptor
+         * records - a ctor VA at +0 of a 0x50-stride record, e.g. the array
+         * at 0x4ec1dc, and singles at 0x4c9800 / 0x4d5d94 / 0x4d6264 /
+         * 0x4d6bc4 / 0x4d6c0c. No code in the image references those
+         * records by address; they are walked as arrays by the spawner. So
+         * the right fix is to convert that path, not to fake its staging
+         * from outside - which is the same "wrong by construction" the pose
+         * note recorded. Kept because it proves the pump and its list are
+         * both live, and names the leaf that needs the real context. */
         { const char *at = getenv("MK4_FRONTEND_SKEL");
           if (at && frame == atoi(at)) {
               extern void StoreTwoCall(int, int);
@@ -1364,8 +1377,27 @@ void MK4_GameFrame(void)
                   while ((*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'f'))
                       cur = cur * 16u + (unsigned)(*c <= '9' ? *c - '0'
                                                              : *c - 'a' + 10), c++; }
-              if (cur) *MK4_VA(unsigned int, 0x542058u) = cur;
-              StoreTwoCall(0x49db40, 0x11);
+              /* Stage it the way MStackPush4VecInitPop4 (0x471350) does -
+               * that is the ONLY converted-shape installer of the pump, and
+               * the staging is the whole point: the group goes in 0x542054
+               * (which AllocateNode copies into the new node's +0x24, the
+               * handle SkelAnimUpdaterCluster builds onto), 0x542058 takes
+               * the current walk value, and the work type word 0x54207c is
+               * 0xc1. The install itself is StoreTwoCall(0x49db40, 0xc0) -
+               * work type 0xc0, not 0x11: all sixteen sites in the image
+               * use 0xc0. A bare install with none of this staging faulted
+               * on the first template. */
+              if (cur) {
+                  *MK4_VA(unsigned int, 0x54205cu) = cur;   /* the group */
+                  *MK4_VA(unsigned int, 0x542054u) = cur;
+                  *MK4_VA(unsigned int, 0x54207cu) = 0xc1u;
+              }
+              /* 0x542058 is the pump's LIST cursor and is already loaded -
+               * measured 0x149264 during a fight, entries [0x149285,
+               * 0x14e01c, 0]. The installer copies 0x542070 into it because
+               * in the real flow that word holds the list; from here it
+               * holds frame-loop scratch, so leave the live value alone. */
+              StoreTwoCall(0x49db40, 0xc0);
               SDL_Log("frontend-skel: skeleton pump scheduled at frame %d,"
                       " cursor=%08x", frame,
                       *MK4_VA(unsigned int, 0x542058u)); } }
