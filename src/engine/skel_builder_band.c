@@ -146,6 +146,20 @@ void SkelAnimUpdaterCluster(void)
     tmpl = g_xformEntityIdx;
     g_eventQueueTotal = tmpl;
     g_walkCallback = W(tmpl);            /* template[0] = record id */
+#ifdef TARGET_SDL
+    /* MK4_TRACE_SKELIN: the cluster's inputs at the moment it resolves
+     * template[0]. The matrix-stack top matters as much as the template:
+     * MStackPush8 above writes eight words THROUGH it, so a garbage top
+     * scribbles over the staging words - including g_xformEntityIdx - and
+     * the template read that follows is then nonsense. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; static int tr = -1; static unsigned n;
+      if (tr < 0) tr = getenv("MK4_TRACE_SKELIN") != 0;
+      if (tr && n++ < 8)
+          SDL_Log("SKELIN f=%u tmpl=%x W(tmpl)=%08x mstackTop=%08x"
+                  " group=%x baseSel=%x", g_mk4FrameNo, tmpl, g_walkCallback,
+                  g_matrixStackTop, g_fightGroupHead, g_baseSel); }
+#endif
     PushSetXfmMaskCallPop();
     if (g_framePauseFlag != 0)
         return;

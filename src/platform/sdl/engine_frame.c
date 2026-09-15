@@ -1367,7 +1367,21 @@ void MK4_GameFrame(void)
          * the right fix is to convert that path, not to fake its staging
          * from outside - which is the same "wrong by construction" the pose
          * note recorded. Kept because it proves the pump and its list are
-         * both live, and names the leaf that needs the real context. */
+         * both live, and names the leaf that needs the real context.
+         *
+         * THREE forcings tried, three faults, all inside the same record
+         * resolution and every function on it already REAL
+         * (PushSetXfmMaskCallPop -> BootDispatchSlotInit ->
+         * DispatcherComplex260 -> FramePauseScaledStore ->
+         * MStackBracket5_FieldClear_StateAdvance):
+         *   work type 0x11, no staging          - fault
+         *   work type 0xc0 + group staging      - fault, template[0] = 0
+         *   same, fired at frame 1900 where the
+         *     template's word 0 IS valid (0x1491bf) - fault, deeper
+         * MK4_TRACE_SKELIN prints the cluster's inputs at that resolve. The
+         * list entry's word 0 is live state, not a constant: node 0x149285
+         * reads 0x1492a6 at frame 1900 and 0 from 2100 on. Nothing here is
+         * missing code; what is missing is the constructor's context. */
         { const char *at = getenv("MK4_FRONTEND_SKEL");
           if (at && frame == atoi(at)) {
               extern void StoreTwoCall(int, int);
