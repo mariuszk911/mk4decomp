@@ -300,6 +300,7 @@ extern int TwinLoopSlotFinder();
 extern int DispatchPair();
 extern int ScenePostInitSequencer();
 extern int TablePushAccumTailJmp();
+extern int PendingMatch_BootStateTriple();
 extern int Init4Globals();
 extern int SetJmp_Distance3DMul10Chain_0042d070();
 extern int SetJmp_Distance3DMul10Chain_0042d080();
@@ -1463,6 +1464,7 @@ static const struct { unsigned va; void *fn; } g_codePtrTable[] = {
     {0x429ac0u, (void*)DispatchPair},
     {0x429b70u, (void*)ScenePostInitSequencer},
     {0x429e30u, (void*)TablePushAccumTailJmp},
+    {0x429ef0u, (void*)PendingMatch_BootStateTriple},
     {0x42ae10u, (void*)Init4Globals},
     {0x42d070u, (void*)SetJmp_Distance3DMul10Chain_0042d070},
     {0x42d080u, (void*)SetJmp_Distance3DMul10Chain_0042d080},

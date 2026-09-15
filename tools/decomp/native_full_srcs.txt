@@ -442,3 +442,4 @@ src/game/tower_screen_band.c
 src/engine/install_self_dual_path_init.c
 src/engine/fighter_router_band.c
 src/engine/fighter_input_band.c
+src/engine/scene_emitter_bit_band.c

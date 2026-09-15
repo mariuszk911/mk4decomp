@@ -309,6 +309,26 @@ void ScenePostInitSequencer(void)
 
     v = MK4_NODE_AT(unsigned int, g_iatPtr_00542058, 8);
     g_walkCallback = v;
+#ifdef TARGET_SDL
+    /* MK4_TRACE_SCENEREC: WHICH descriptor record this scene build ran on,
+     * and its constructor. The record is the entity/scene descriptor - the
+     * spawner hands it in through 0x542058 - and +8 is the constructor the
+     * tail calls. The entity constructors that install the skeleton pump
+     * (StoreTwoCall(0x49db40, 0xc0), sixteen sites) sit at +8 of records in
+     * the 0x4d5800..0x4d7000 bank, so this line says whether a fight scene
+     * ever reaches one of them. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; static int tr = -1; static unsigned n;
+      if (tr < 0) tr = getenv("MK4_TRACE_SCENEREC") != 0;
+      if (tr && n++ < 40) {
+          unsigned int r = g_iatPtr_00542058;
+          SDL_Log("SCENEREC f=%u rec=%06x (VA %08x) +0=%08x +8=%08x ctor=%s"
+                  " +c=%08x +10=%08x +14=%08x", g_mk4FrameNo, r, r * 4u,
+                  MK4_NODE_AT(unsigned int, r, 0), v, v ? "yes" : "NONE",
+                  MK4_NODE_AT(unsigned int, r, 0xc),
+                  MK4_NODE_AT(unsigned int, r, 0x10),
+                  MK4_NODE_AT(unsigned int, r, 0x14)); } }
+#endif
     if (v != 0)
         ((void (*)(void))MK4_ResolveCode(v))();
     if (g_framePauseFlag != 0) return;
