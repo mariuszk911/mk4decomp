@@ -243,6 +243,25 @@ void PoseTreeBlendWalker(void)
     g_pendingNodeType = g_savedNode;
     g_eventQueueTotal = g_mul10Var;
     g_walkCallback = cur;
+#ifdef TARGET_SDL
+    /* MK4_TRACE_FK: the forward-kinematics walk itself. `cur` is the chain
+     * cursor it writes each bone's posed vec into (cursor+4) and follows
+     * through word 0; a zero cursor means the walk does nothing at all,
+     * which looks exactly like a pose that came out zero. Prints the first
+     * bone's rotation sources too, since those are what the walk sums. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      extern unsigned int g_mk4FrameNo; static int tr = -1; static unsigned n;
+      if (tr < 0) tr = getenv("MK4_TRACE_FK") != 0;
+      if (tr && n++ < 20)
+          SDL_Log("FK f=%u cur=%x bone=%x rot=(%x,%x,%x) delta=(%x,%x,%x)",
+                  g_mk4FrameNo, cur, g_eventQueueIdx,
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x3c),
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x40),
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x44),
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x30),
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x34),
+                  MK4_NODE_AT(unsigned int, g_eventQueueIdx, 0x38)); }
+#endif
     if (cur == 0)
         goto tail;
 

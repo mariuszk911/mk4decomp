@@ -719,6 +719,25 @@ void GroupAnimListPump_00408de0(void)
                     g_currentNodeIdx = entry;
                     g_xformEntityIdx = MK4_NODE_AT(unsigned int, entry, 0x28);
                     if (g_xformEntityIdx != 0) {
+#ifdef TARGET_SDL
+                        /* MK4_TRACE_BONEPUMP: one line per bone whose track
+                         * record is about to be advanced - the group, the
+                         * bone node, the record and its FLAG WORD. The flag
+                         * word is what ChainNodeAdvanceCallback gates on
+                         * (`rec & 3`), so a run of zeros here says the
+                         * records were never filled, not that the pump is
+                         * missing. */
+                        { extern void SDL_Log(const char *, ...);
+                          extern char *getenv(const char *);
+                          extern unsigned int g_mk4FrameNo;
+                          static int tr = -1; static unsigned n;
+                          if (tr < 0) tr = getenv("MK4_TRACE_BONEPUMP") != 0;
+                          if (tr && g_mk4FrameNo >= 2300u && n++ < 40)
+                              SDL_Log("BONEPUMP f=%u group=%x bone=%x rec=%x"
+                                      " flags=%08x", g_mk4FrameNo, node, entry,
+                                      g_xformEntityIdx,
+                                      *(unsigned int *)MK4_PTR(g_xformEntityIdx * 4u)); }
+#endif
                         ChainNodeAdvanceCallback();
                         if (g_framePauseFlag != 0)
                             return;
