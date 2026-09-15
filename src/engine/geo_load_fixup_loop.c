@@ -172,7 +172,7 @@ extern u32 g_texCount[];
 #endif
 
 extern void Helper_GeoLoadPost(void);
-extern void Mem_Free(unsigned int);
+extern void Mem_Free(void *);   /* HOST pointer - see the call below */
 
 #ifdef NON_MATCHING
 /* NATIVE twin, transcribed from the original bytes (the Ghidra lift here
@@ -214,7 +214,33 @@ void GeoLoadFixupLoop(void)
     *MK4_VA(unsigned int, 0xab4e78u + grp * 4u) = 0;
     grp = *MK4_VA(unsigned short, blob + 6u);
     *MK4_VA(unsigned int, 0xab5038u + grp * 4u) = 0;
-    Mem_Free(MK4_NODE_AT(unsigned int, node, 4));
+    /* Mem_Free takes a HOST pointer and reverses the seam itself; the
+     * original pushes the raw VA because on a flat image the two are the
+     * same value. Passing the VA here made MK4_UNPTR read it as a host
+     * pointer, the result fell outside [0x7b41a0, 0xab4194], and Mem_Free
+     * returned at its range check - so the block was never freed AND the
+     * owner back-pointer never ran. That back-pointer is what clears the
+     * record slot at node+4, and LoadGeoAsset_Textures is one-shot on
+     * exactly that word (`if (node+4 != 0) return`), so no asset could
+     * ever be reloaded: a screen re-entered after its textures were freed
+     * drew over whatever had taken its slots - the mode-select menu over
+     * the effects atlas. Same class as [[feedback-nodeunlink-wants-host-pointer]]. */
+    Mem_Free(MK4_PTR(MK4_NODE_AT(unsigned int, node, 4)));
+#ifdef TARGET_SDL
+    /* MK4_TRACE_TEX: after the free, is the node's record slot CLEARED?
+     * LoadGeoAsset_Textures is one-shot on exactly that word - `if (node+4
+     * != 0) return` - so a slot left set means the asset can never be
+     * reloaded, and a screen re-entered after its textures were freed draws
+     * over whatever took its slots. The clear does not happen here: it is
+     * Mem_Free following the block's OWNER back-pointer, which Mem_Malloc
+     * set to the slot's own address. */
+    { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
+      if (getenv("MK4_TRACE_TEX"))
+          SDL_Log("GEOFREE node=%x  record slot +4 now %08x (%s)", node,
+                  MK4_NODE_AT(unsigned int, node, 4),
+                  MK4_NODE_AT(unsigned int, node, 4) ? "STILL SET - no reload"
+                                                     : "cleared, reload ok"); }
+#endif
     g_curTexSlot = 0;
     Helper_GeoLoadPost();
 }
