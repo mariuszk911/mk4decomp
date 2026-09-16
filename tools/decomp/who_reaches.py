@@ -63,9 +63,13 @@ def main():
     uc, full = vc.uc_new(arena)
 
     hits, ninstr, funcs = [], [0], {}
+    inrange = [0]
+    CODE_LO, CODE_HI = 0x401000, 0x4d0000
 
     def on_code(uc, addr, size, ud):
         ninstr[0] += 1
+        if CODE_LO <= addr < CODE_HI:
+            inrange[0] += 1
         if (ninstr[0] & 0x3ff) == 0:
             n = sym(addr)
             if n:
@@ -85,8 +89,12 @@ def main():
         vc.run_at(uc, entry, full)
     except Exception as e:
         print("  (emulation stopped: %s)" % str(e)[:70])
-    print("entry %s @%08x -> target %08x (%s): %d hits, %d instructions"
-          % (entry_name, entry, target, sym(target) or '?', len(hits), ninstr[0]))
+    pct = (100.0 * inrange[0] / ninstr[0]) if ninstr[0] else 0.0
+    verdict = "ok" if pct > 80.0 else "RAN OFF - result meaningless"
+    print("entry %s @%08x -> target %08x (%s): %d hits, %d instructions,"
+          " %.1f%% inside .text (%s)"
+          % (entry_name, entry, target, sym(target) or '?', len(hits),
+             ninstr[0], pct, verdict))
     print("  functions executed (sampled 1/1024):")
     for n, c in sorted(funcs.items(), key=lambda kv: -kv[1])[:10]:
         print("     %-46s %d" % (n, c))
