@@ -6,7 +6,25 @@ probe_writes answers "who writes this global". This answers the other half:
 question left when a static call graph says a function has callers but none
 of them is reachable natively.
 
-    build/venv/bin/python tools/decomp/who_reaches.py <entry-fn> <target-va> <arena>
+    build/venv/bin/python tools/decomp/who_reaches.py <entry-fn> <target-va> <arena> [--ticks=N]
+
+--ticks=N re-enters the entry N times on the SAME emulator state. One
+GameTick is one frame and the node pump only dispatches what its timers make
+due, so a thing that happens three frames later needs more than one tick.
+
+LIMITS, measured - read these before trusting an answer:
+  * Multi-tick DRIFTS. Ten GameTicks from a clean pre-fight arena fall to
+    14% inside .text by tick three: a frame is more than GameTick (input
+    publish, timers, the rest of MainLoopStep), and repeating only GameTick
+    diverges. Treat --ticks as a probe, and believe it only while the
+    percentage stays high.
+  * A MID-CONSTRUCTION arena runs off immediately - a dump taken at the frame
+    where the fighters are being built gives 5% inside .text on the first
+    tick. Half-built state is not a state the original ever sees; it is the
+    state OUR build produced getting there its own way.
+  * So a single tick from a settled frame is the only configuration that has
+    reported trustworthy numbers so far, and it answers "does this one frame
+    reach X", not "does the game ever reach X".
 
 <arena> is a LIVE dump from MK4_DUMP_ARENA=<frame>:<path>, so the run starts
 from the exact state the native build had at that frame - not from synthetic
@@ -54,6 +72,10 @@ def main():
         print(__doc__)
         return 2
     entry_name, target, arena_path = sys.argv[1], int(sys.argv[2], 16), sys.argv[3]
+    ticks = 1
+    for a in sys.argv[4:]:
+        if a.startswith('--ticks='):
+            ticks = int(a.split('=', 1)[1])
     byname = {x['name']: x for x in _b}
     if entry_name not in byname:
         print("no such symbol: %s" % entry_name)
@@ -85,16 +107,20 @@ def main():
                 uc.emu_stop()
 
     uc.hook_add(UC_HOOK_CODE, on_code)
-    try:
-        vc.run_at(uc, entry, full)
-    except Exception as e:
-        print("  (emulation stopped: %s)" % str(e)[:70])
+    for t in range(ticks):
+        try:
+            vc.run_at(uc, entry, full)
+        except Exception as e:
+            print("  (tick %d stopped: %s)" % (t, str(e)[:60]))
+            break
     pct = (100.0 * inrange[0] / ninstr[0]) if ninstr[0] else 0.0
     verdict = "ok" if pct > 80.0 else "RAN OFF - result meaningless"
     print("entry %s @%08x -> target %08x (%s): %d hits, %d instructions,"
           " %.1f%% inside .text (%s)"
           % (entry_name, entry, target, sym(target) or '?', len(hits),
              ninstr[0], pct, verdict))
+    if ticks > 1:
+        print("  (%d ticks on one emulator state)" % ticks)
     print("  functions executed (sampled 1/1024):")
     for n, c in sorted(funcs.items(), key=lambda kv: -kv[1])[:10]:
         print("     %-46s %d" % (n, c))
