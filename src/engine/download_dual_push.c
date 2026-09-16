@@ -1,5 +1,38 @@
 /**
- * Auto-split from misc_matchesQQ.c
+ * DownloadDualPush - the fighter's constructor, and the whole chain is live.
+ *
+ * Located by watchpointing the write that installs a fighter group's BONE
+ * LIST (group +0x1c). On the front-end path the fighters are constructed in
+ * a single frame, 1932, and the write comes in through:
+ *
+ *   GameTick
+ *    -> BootScheduledNodeTimerWalk
+ *     -> InstallSelfDualBranchInit
+ *      -> Screen_ArcadeEnding            (the match sequencer)
+ *       -> MatchInitMonsterChain +1308 -> +324
+ *        -> DownloadDualPush
+ *         -> TripleStateSwapCall
+ *          -> MStackPush2BiasResolveChain
+ *           -> GuardedChainCopySetFlag
+ *            -> MStackPushDispatchBitGate
+ *             -> MStackBracket4_ListInsertZeroFill   <- writes 0x14d7a6
+ *
+ * EVERY ONE of those sixteen functions is REAL in the native build, and
+ * MStackPushDispatchBitGate was checked instruction by instruction against
+ * the original bytes at 0x407330 - same calls, same gates, nothing dropped.
+ * So the fighter construction path is complete and faithful.
+ *
+ * That matters because of what it rules out. The fighters end up with a bone
+ * chain whose rotations animate and whose positions never move, because
+ * PoseTreeBlendWalker (0x49d680) never runs and the skeleton pump
+ * (0x49db40, installed as StoreTwoCall(0x49db40, 0xc0)) is never installed.
+ * It is NOT installed from anywhere on this chain - there is no hole here to
+ * fill. Whatever installs it is a data-selected entity constructor that this
+ * path never selects; see the pose-blocker note.
+ *
+ * Node indices are SLOTS and get recycled - group 0x14915c carries a bone
+ * list at frame 500, nothing from 700 to 1930, and a fighter's from 1935. A
+ * field read at the wrong frame describes a different object.
  */
 #include "engine/scenegraph.h"
 #include "game/tick.h"
