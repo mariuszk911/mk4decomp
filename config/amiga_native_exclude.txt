@@ -3,5 +3,5 @@
 # the same names (tools/amiga/lift_state_handlers.py reads this list).
 #
 # Empty since WP 7.57: every twin that used to be listed here was fixed in
-# the shared C (docs/internal/SHARED_C_FIXES.md). Add a TU only with a note
+# the shared C (see src/platform/amiga/PORTING.md). Add a TU only with a note
 # that says what is wrong with it.

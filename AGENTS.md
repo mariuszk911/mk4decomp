@@ -30,12 +30,19 @@ PiStorm32/Emu68 with:
 scenegraph, projection, draw queue, FSM and asset formats stay as upstream. The
 fork provides host implementations and a small endian loader.
 
-> **LOCAL-ONLY FORK — NEVER PUSH.**
-> Do not run `git push`, `git push --tags`, `git push --force`, `gh pr`, or any
-> equivalent. Do not add/change remotes. Do not fetch/pull/rebase from `origin`
-> without explicit user approval. The fork stays local until the user confirms
-> otherwise. Install the pre-push guard in
-> [`docs/internal/AMIGA_IMPLEMENTATION_PLAN.md`](docs/internal/AMIGA_IMPLEMENTATION_PLAN.md) §2.1.
+> **PUBLIC BRANCH: `release/amiga`. Publishing is the user's call.**
+> `release/amiga` is the published branch on `origin` (the user's GitHub fork).
+> Push it, push a tag, open a PR, or create a release only when the user asks
+> for that action. Updates are new commits on top; force-push or history
+> rewrites only when the user explicitly asks. Never push other branches (the
+> old private development branch `aos`, feature branches). Do not add or change
+> remotes, or merge/rebase the original upstream decomp, without explicit user
+> approval.
+>
+> **`docs/internal/` is local only.** It is git-ignored and holds the
+> maintainer's handoffs, plans and session notes; it is not in the public
+> repo, and nothing from it may be committed. References below to
+> `docs/internal/` files apply only in a checkout that has them.
 
 **Work discipline:** one feature per commit; an independent review of the
 staged diff before the commit; host unit tests where possible; m68k compile
@@ -48,10 +55,10 @@ review checklist.
 ## 2. Read order for agents
 
 1. This file.
-2. [`docs/internal/HANDOFF_NEXT.md`](docs/internal/HANDOFF_NEXT.md) — open bugs and next work.
+2. `docs/internal/HANDOFF_NEXT.md` (local only) — open bugs and next work.
 3. [`docs/amiga/ARCHITECTURE.md`](docs/amiga/ARCHITECTURE.md) — engine, adapters, formats, `amiga_dev`.
 4. [`docs/AMIGA_BUILD.md`](docs/AMIGA_BUILD.md) — build and test workflow.
-5. [`docs/internal/AMIGA_IMPLEMENTATION_PLAN.md`](docs/internal/AMIGA_IMPLEMENTATION_PLAN.md) —
+5. `docs/internal/AMIGA_IMPLEMENTATION_PLAN.md` (local only) —
    agent roles, work packages, commit/review protocol, test matrix.
 6. [`CONVENTIONS.md`](CONVENTIONS.md) — upstream naming/matching rules.
 7. [`analysis/notes/architecture.md`](analysis/notes/architecture.md) — engine map.
@@ -157,7 +164,7 @@ src/platform/amiga/
   `#ifdef TARGET_AMIGA`; the matching build and other targets never see them.
 - Prefer a function-pointer hook (default NULL) over an `#ifdef` call if the
   call site must remain pristine; the platform installs it at startup.
-- Rebase the fork on upstream regularly. Document the hook diff in
+- Rebase the fork on upstream regularly (with the user's approval). Document the hook diff in
   `src/platform/amiga/PORTING.md`.
 
 ### 6.2 Hook points
@@ -206,7 +213,7 @@ src/platform/amiga/
   those directories may be changed to make it endian-neutral (width-correct
   accesses, typed data, no byte-order assumptions). Such changes must be
   platform-independent, leave the matching `__asm` branch untouched, and stay
-  small and upstream-shaped. See `docs/internal/ENDIAN_NEUTRAL_C_PLAN.md`.
+  small and upstream-shaped. See `docs/internal/ENDIAN_NEUTRAL_C_PLAN.md` (local only).
 - **Do not add converted assets** to the repo. Only the original PC files are
   inputs; the loader converts at runtime.
 - **Big-endian is not optional**: every typed read of original data must go
@@ -240,15 +247,16 @@ src/platform/amiga/
 ## 9. Commit and review discipline
 
 - **One feature per commit.** A work package (WP) from
-  `docs/internal/AMIGA_IMPLEMENTATION_PLAN.md` is the unit. Tests and docs for that
+  `docs/internal/AMIGA_IMPLEMENTATION_PLAN.md` (local only) is the unit. Tests and docs for that
   feature may accompany it; unrelated cleanup is a separate commit.
-- **Feature branches:** `amiga/wp<ID>-<slug>` from `aos`; merge back locally
-  only after review. Never push.
+- **Feature branches:** `amiga/wp<ID>-<slug>` from `release/amiga`; merge
+  back locally only after review. Feature branches stay local.
 - **Review before commit:** stage the intended files, run the tests, and have
   an independent reviewer inspect `git diff --cached`. Record approval as
   `Reviewed-by:` in the commit message. No self-approval.
 - **Commit message:** Why / What / Tests / Hooks / Risk / WP / Reviewed-by.
-  See the plan for the exact template.
+  WP numbers are fine; `Reviewed-by:` names the reviewer role, not an agent
+  ID.
 - **Test evidence:** paste the commands and results into the commit body. A WP
   touching runtime code needs on-target evidence through `amiga_dev`.
 - **No amendments after review.** Fix forward with a new reviewed commit, or
@@ -257,8 +265,10 @@ src/platform/amiga/
   debug prints in production paths. Diagnostics must be gated and documented.
 - **No generated artifacts or third-party SDKs** in commits unless the user
   explicitly asks.
-- **The pre-push guard stays installed.** If a push is attempted and fails,
-  report it to the coordinator; do not work around it.
+- **Public commit messages:** describe the change itself; do not cite
+  `docs/internal/` files, handoffs, plans, sessions, or agent IDs.
+- **Pushes are the user's call.** If a push fails, report it; do not work
+  around it.
 
 ---
 
@@ -279,7 +289,7 @@ src/platform/amiga/
 - Watch for truncation of packed u32s (`(short)g_x`, `short_var = u32_var`) and host
   addresses of arena globals (`(unsigned)&g_x`): the tracer sees neither.
 
-Open work: `docs/internal/HANDOFF_NEXT.md` (open items only; empty when nothing
+Open work: `docs/internal/HANDOFF_NEXT.md` (local only; open items only, empty when nothing
 is open).
 
 When in doubt, prefer the working SDL backend as the behavioral reference and

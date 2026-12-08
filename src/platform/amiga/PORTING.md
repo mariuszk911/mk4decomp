@@ -159,7 +159,7 @@ byte-order-neutrally for every build: low bytes/halves via the full u32
 (`MK4_Lo16`/`MK4_SetLo16` in `mem_model.h`), Q12 identities via
 `MK4_Q12_MAT3_DIAG`, the strip vertices and matrix tails as the s16 values
 they are, the shade and flag bytes as bytes/words, the vibration doubles
-from their bit patterns. See `docs/internal/SHARED_C_FIXES.md`.
+from their bit patterns.
 
 ## Hook additions (2026-11-06)
 

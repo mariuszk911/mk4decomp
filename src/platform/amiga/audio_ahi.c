@@ -1,6 +1,6 @@
 /*
  * AHI output device for the shared DirectSound shim + mixer (PAL audio half,
- * include/platform/pal.h). See docs/internal/AHI_BACKEND.md.
+ * include/platform/pal.h).
  *
  * One AHI channel. AHI lowers each channel's level as the channel count of the
  * allocation grows, so instead of one AHI channel per DirectSound buffer the

@@ -139,8 +139,7 @@ with raw vtable calls.
   CreateSoundBuffer/DuplicateSoundBuffer). The primary buffer's SetVolume is
   the master volume.
 - Engine buffers are static (`0xe2`): one Lock/Unlock fill, then Duplicate x4.
-- AHI backend: `src/platform/amiga/audio_ahi.c`, details in
-  `docs/internal/AHI_BACKEND.md`. Low-level AHI with **one** channel (AHI lowers
+- AHI backend: `src/platform/amiga/audio_ahi.c`. Low-level AHI with **one** channel (AHI lowers
   the level per allocated channel; the shared mixer already sums every
   voice), an 8-block `AHIST_S16S` ring plus a silence sound, a mixer Process
   woken by the sound hook, and a `SignalSemaphore` as the PAL lock. The
