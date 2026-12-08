@@ -341,7 +341,7 @@ PORT_OBJ_DIR    := $(BUILD_DIR)/obj-portable
 #
 # Toolchain: the image keeps it at /opt/amiga/bin and does not always put it
 # on PATH; the absolute path is the reliable one. `:latest` has no make - use
-# `amigadev/m68k-amigaos-gcc:with-make` for make targets.
+# the image from tools/docker/amiga (tools/docker/amiga/run.sh make ...).
 #
 # `-D__stdcall=` makes the MSVC calling-convention spelling a no-op on m68k:
 # include/portable/com.h already defines MK4ComMethod as cdecl off-Windows,
@@ -401,9 +401,7 @@ portable-check:
 # Mirrors native-full: the engine closure + arena + generated VA tables +
 # the weak frontier, plus the Amiga backend. Built inside the Docker image:
 #
-#   flatpak-spawn --host docker run --rm \
-#     -v "$HOST_PROJECT":/work -w /work \
-#     amigadev/m68k-amigaos-gcc:with-make make amiga
+#   tools/docker/amiga/run.sh make amiga TARGET=amiga
 #
 # Per-object compilation is split out so `make -j` parallelises it; the link
 # is a single m68k-amigaos-gcc call with libamiga.

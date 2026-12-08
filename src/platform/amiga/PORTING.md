@@ -28,7 +28,7 @@ The Amiga build is always:
   `engine_render_stubs.c`; `stubs_amiga.c` supplies `MK4_StubHit`, the log
   sink, and weak platform defaults until each WP replaces them.
 
-Commands (inside `amigadev/m68k-amigaos-gcc:with-make`):
+Commands (inside the image from `tools/docker/amiga`, via its `run.sh`):
 
 ```sh
 make amiga TARGET=amiga          # compile + link build/amiga/MK4
@@ -36,8 +36,8 @@ make portable-check TARGET=amiga SRC=src/engine/fsys.c
 tools/amiga/gate.sh              # WP0.3 gate (host + m68k + audits)
 ```
 
-`make amiga` uses `/opt/amiga/bin/m68k-amigaos-gcc` explicitly; the `:latest`
-image has no `make`. `-D__stdcall=` neutralises the MSVC spelling in a few
+`make amiga` uses `/opt/amiga/bin/m68k-amigaos-gcc` explicitly; the image
+adds `make`, which `amigadev/m68k-amigaos-gcc:latest` lacks. `-D__stdcall=` neutralises the MSVC spelling in a few
 engine TUs (`MK4ComMethod` is already cdecl off-Windows).
 
 ## Engine hooks (the fork's only engine diff)

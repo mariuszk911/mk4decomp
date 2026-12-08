@@ -180,7 +180,7 @@ if command -v m68k-amigaos-gcc >/dev/null 2>&1; then
         bad "make amiga (native toolchain)"
     fi
 elif command -v docker >/dev/null 2>&1 && docker version >/dev/null 2>&1; then
-    DOCKER_RUN="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $ROOT:/work -w /work amigadev/m68k-amigaos-gcc:with-make"
+    DOCKER_RUN="$ROOT/tools/docker/amiga/run.sh"
     if $DOCKER_RUN make -j"$JOBS" amiga TARGET=amiga; then
         ok "make amiga (Docker toolchain)"
         check_symbols "$DOCKER_RUN /opt/amiga/bin/m68k-amigaos-nm"
@@ -190,7 +190,8 @@ elif command -v docker >/dev/null 2>&1 && docker version >/dev/null 2>&1; then
 elif command -v flatpak-spawn >/dev/null 2>&1 && \
      flatpak-spawn --host docker version >/dev/null 2>&1; then
     HOST_PROJECT=$(flatpak-spawn --host --directory="$ROOT" pwd)
-    DOCKER_RUN="flatpak-spawn --host docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $HOST_PROJECT:/work -w /work amigadev/m68k-amigaos-gcc:with-make"
+    flatpak-spawn --host docker build -q -t mk4-amiga-build "$HOST_PROJECT/tools/docker/amiga" >/dev/null
+    DOCKER_RUN="flatpak-spawn --host docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $HOST_PROJECT:/work -w /work mk4-amiga-build"
     if $DOCKER_RUN make -j"$JOBS" amiga TARGET=amiga; then
         ok "make amiga (Docker toolchain)"
         check_symbols "$DOCKER_RUN /opt/amiga/bin/m68k-amigaos-nm"

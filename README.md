@@ -31,8 +31,9 @@ sections below are for building from source.
   `ogles2.library` 1.3. Without it the game uses the software renderer.
 
 **To build**
-- Docker (the image `amigadev/m68k-amigaos-gcc:with-make` has the
-  cross-compiler, `make`, Python 3 and `lha`).
+- Docker. `tools/docker/amiga/run.sh` builds the image `mk4-amiga-build`
+  on first use: `amigadev/m68k-amigaos-gcc:latest` (cross-compiler,
+  Python 3, `lha`) plus `make`.
 - Two SDKs, unpacked into `sdks/` (the folder is git-ignored):
 
   | SDK | Get it from | Unpack so that this exists |
@@ -41,7 +42,7 @@ sections below are for building from source.
   | ogles2 SDK (optional) | `ogles2-1.3.3-sdk.zip` from <https://github.com/ladislawv/ogles2/releases>; its `ogles2-sdk-1.3.3` folder becomes `sdks/ogles2/SDK` | `sdks/ogles2/SDK/lib/libogles2.a` |
 
   To copy AHI out of the image:
-  `cid=$(docker create amigadev/m68k-amigaos-gcc:with-make) && docker cp "$cid:/root/build/ahi/m68k-amigaos-ahi" sdks/ && docker rm "$cid"`
+  `tools/docker/amiga/run.sh --build-image && cid=$(docker create mk4-amiga-build) && docker cp "$cid:/root/build/ahi/m68k-amigaos-ahi" sdks/ && docker rm "$cid"`
 
   Without the ogles2 SDK the build is software-rendering only.
 
@@ -50,9 +51,7 @@ sections below are for building from source.
 From the repository root:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD":/work -w /work amigadev/m68k-amigaos-gcc:with-make \
-  make -j8 amiga TARGET=amiga
+tools/docker/amiga/run.sh make -j8 amiga TARGET=amiga
 ```
 
 This produces `build/amiga/MK4`, `build/amiga/MK4.info` and

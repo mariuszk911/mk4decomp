@@ -14,9 +14,10 @@ The Amiga build is always the portable build. It never builds the matching
 
 ## 1. Toolchain and SDKs
 
-- **Docker image** `amigadev/m68k-amigaos-gcc:with-make`: GCC 6.5.0b at
-  `/opt/amiga/bin` (the Makefile uses the absolute path), `make`, Python 3,
-  `lha`, and the NDK headers with `libamiga`. The `:latest` tag has no `make`.
+- **Docker image** `mk4-amiga-build`, built from `tools/docker/amiga`:
+  `amigadev/m68k-amigaos-gcc:latest` (GCC 6.5.0b at `/opt/amiga/bin`, which
+  the Makefile uses by absolute path, Python 3, `lha`, the NDK headers with
+  `libamiga`, the AHI SDK) plus `make`, which `:latest` lacks.
 - **SDKs** in `sdks/` (git-ignored, never committed):
 
   | SDK | Source | Path the Makefile uses |
@@ -27,11 +28,11 @@ The Amiga build is always the portable build. It never builds the matching
   AHI is a device opened at run time, not a link library. MiniGL/PiStorm3D is
   not used. Override the SDK location with `SDK=<dir>`.
 
-Run every command below from the repository root inside the image:
+Run every command below inside the image; the runner builds it on first
+use and mounts the repository at `/work`:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD":/work -w /work amigadev/m68k-amigaos-gcc:with-make <command>
+tools/docker/amiga/run.sh <command>
 ```
 
 ## 2. Build targets

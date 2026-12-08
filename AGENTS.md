@@ -183,10 +183,10 @@ src/platform/amiga/
 ## 7. Build and test
 
 - **Build**: [`docs/AMIGA_BUILD.md`](docs/AMIGA_BUILD.md). Docker image
-  `amigadev/m68k-amigaos-gcc:with-make`, run with plain `docker`
-  (`flatpak-spawn --host` only when the editor is a Flatpak app). The toolchain is
-  at `/opt/amiga/bin` (GCC 6.5.0b); `:latest` has no `make`, the
-  `:with-make` tag does.
+  `mk4-amiga-build` from `tools/docker/amiga` (`amigadev/m68k-amigaos-gcc:latest`
+  plus `make`), run with `tools/docker/amiga/run.sh` (`flatpak-spawn --host`
+  only when the editor is a Flatpak app). The toolchain is at `/opt/amiga/bin`
+  (GCC 6.5.0b).
 - **Portable gate**: `make portable` / `make portable-check SRC=...` with
   `-DTARGET_AMIGA`; every remaining x86 `__asm` without a C twin blocks the
   m68k build.
