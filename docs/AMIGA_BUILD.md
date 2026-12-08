@@ -80,6 +80,8 @@ The Linux SDL build (`tools/docker/sdl/run.sh make native-full`) is the
 runtime reference for engine behavior.
 
 **CI:** `.github/workflows/amiga.yml` does the same build on GitHub. It
+pulls the toolchain image from `ghcr.io/<owner>/mk4-amiga-build:<hash of
+the Dockerfile>` (building and pushing it when the Dockerfile changed),
 fetches the pinned ogles2 SDK (sha256-checked), copies AHI out of the image,
 runs `make amiga-dist` and uploads the `.lha`. A `vX.Y.Z` tag publishes a
 release, but only if the tag matches `MK4_VERSION` in the Makefile.

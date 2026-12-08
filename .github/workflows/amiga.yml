@@ -35,11 +35,35 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write   # push the toolchain image to ghcr.io
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain image
-        run: docker build -t "$IMAGE" tools/docker/amiga
+        # Cached on ghcr.io, tagged with a hash of the Dockerfile: built and
+        # pushed only when the Dockerfile changes, pulled otherwise. Pull
+        # requests build it but never push.
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          tag=$(sha256sum tools/docker/amiga/Dockerfile | cut -c1-16)
+          remote="ghcr.io/$owner/mk4-amiga-build:$tag"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
+            || echo "::warning::ghcr.io login failed"
+          if docker pull "$remote"; then
+            docker tag "$remote" "$IMAGE"
+          else
+            docker build -t "$IMAGE" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              tools/docker/amiga
+            if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+              docker tag "$IMAGE" "$remote"
+              docker push "$remote" || echo "::warning::could not push $remote"
+            fi
+          fi
 
       - name: SDKs
         run: |

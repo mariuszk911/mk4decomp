@@ -7,6 +7,9 @@
 #
 # Build:  tools/docker/amiga/run.sh --build-image
 # Use:    tools/docker/amiga/run.sh make amiga-dist TARGET=amiga
+#
+# CI caches this image on ghcr.io under a hash of this file. A changed
+# upstream :latest does not change the hash: edit this file to rebuild.
 FROM debian:bullseye-slim AS make
 RUN apt-get update \
  && apt-get install -y --no-install-recommends make \
