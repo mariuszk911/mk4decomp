@@ -281,10 +281,19 @@ done:
  */
 void NodeApplyTransform_A_Direct(void)
 {
+#ifdef NON_MATCHING
+    /* three u32 angle cells; the angle is the low half of each */
+    const u32 *cell = (const u32 *)MK4_PTR((g_xformEntityIdx * 4));
+
+    g_xformTempAngles[0] = -(s16)cell[0];
+    g_xformTempAngles[1] = -(s16)cell[1];
+    g_xformTempAngles[2] = -(s16)cell[2];
+#else
     s16 *angles = (s16 *)MK4_PTR((g_xformEntityIdx * 4));
     g_xformTempAngles[0] = -angles[0];
     g_xformTempAngles[1] = -angles[2];
     g_xformTempAngles[2] = -angles[4];
+#endif
     BuildRotMatrix_OrderA(g_xformTempAngles, (s16 *)MK4_PTR((g_currentNodeIdx * 4)));
     g_xformDirtyFlags |= 0x30;
 }
@@ -477,20 +486,38 @@ void NodeApplyTransform_C_Inverse(void)
 
 void NodeApplyTransform_B_Direct(void)
 {
+#ifdef NON_MATCHING
+    /* three u32 angle cells; the angle is the low half of each */
+    const u32 *cell = (const u32 *)MK4_PTR((g_xformEntityIdx * 4));
+
+    g_xformTempAngles[0] = -(s16)cell[0];
+    g_xformTempAngles[1] = -(s16)cell[1];
+    g_xformTempAngles[2] = -(s16)cell[2];
+#else
     s16 *angles = (s16 *)MK4_PTR((g_xformEntityIdx * 4));
     g_xformTempAngles[0] = -angles[0];
     g_xformTempAngles[1] = -angles[2];
     g_xformTempAngles[2] = -angles[4];
+#endif
     BuildRotMatrix_OrderB(g_xformTempAngles, (s16 *)MK4_PTR((g_currentNodeIdx * 4)));
     g_xformDirtyFlags |= 0x30;
 }
 
 void NodeApplyTransform_C_Direct(void)
 {
+#ifdef NON_MATCHING
+    /* three u32 angle cells; the angle is the low half of each */
+    const u32 *cell = (const u32 *)MK4_PTR((g_xformEntityIdx * 4));
+
+    g_xformTempAngles[0] = -(s16)cell[0];
+    g_xformTempAngles[1] = -(s16)cell[1];
+    g_xformTempAngles[2] = -(s16)cell[2];
+#else
     s16 *angles = (s16 *)MK4_PTR((g_xformEntityIdx * 4));
     g_xformTempAngles[0] = -angles[0];
     g_xformTempAngles[1] = -angles[2];
     g_xformTempAngles[2] = -angles[4];
+#endif
     BuildRotMatrix_OrderC(g_xformTempAngles, (s16 *)MK4_PTR((g_currentNodeIdx * 4)));
     g_xformDirtyFlags |= 0x30;
 }

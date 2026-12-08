@@ -60,9 +60,21 @@ static unsigned int hr_bracket_calls(unsigned int idx, int zero_four)
     return 0;
 }
 
+static const struct {
+    unsigned int mask;      /* reaction bit in the word's third byte */
+    unsigned int table;     /* VA of its handler table */
+    int bracket;            /* second argument of hr_bracket_calls */
+} kinds[] = {
+    { 0x01, 0x4ebee0u, 1 },
+    { 0x02, 0x4f2810u, 1 },
+    { 0x04, 0x4ed8f8u, 1 },
+    { 0x08, 0x4ebff0u, 0 },
+    { 0x20, 0x4e4c78u, 0 },
+};
+
 void HitReactionDispatcher(void)
 {
-    unsigned int top, word, bits, idx, table, slot, fn;
+    unsigned int top, word, bits, idx, table, slot, fn, k;
 
     top = g_matrixStackTop + 1;
     g_matrixStackTop = top;
@@ -82,34 +94,25 @@ void HitReactionDispatcher(void)
     g_reactionWord = word;
     bits = (word >> 16) & 0xff;     /* byte at 0x54207e */
     idx  = word & 0xff;
-    g_scratch94 = bits & 1;
     g_slot70 = bits;
     g_reactionWord = idx;
 
-    if ((bits & 1) != 0) {
-        if (hr_bracket_calls(idx, 1)) return;
-        idx = g_reactionWord;
-        table = 0x4ebee0u;
-    } else if ((bits & 2) != 0) {
-        if (hr_bracket_calls(idx, 1)) return;
-        idx = g_reactionWord;
-        table = 0x4f2810u;
-    } else if ((bits & 4) != 0) {
-        if (hr_bracket_calls(idx, 1)) return;
-        idx = g_reactionWord;
-        table = 0x4ed8f8u;
-    } else if ((bits & 8) != 0) {
-        if (hr_bracket_calls(idx, 0)) return;
-        idx = g_reactionWord;
-        table = 0x4ebff0u;
-    } else if ((bits & 0x20) != 0) {
-        if (hr_bracket_calls(idx, 0)) return;
-        idx = g_reactionWord;
-        table = 0x4e4c78u;
-    } else {
+    /* The reaction kind is the lowest set bit of 1/2/4/8/0x20, each with its
+     * own handler table. The original stores every test (bits & mask) in
+     * 0x542094 as it goes, so a miss leaves 0 there. */
+    for (k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
+        g_scratch94 = bits & kinds[k].mask;
+        if (g_scratch94 != 0)
+            break;
+    }
+    if (k == sizeof kinds / sizeof kinds[0]) {
         ZeroScaledZeroCallPauseJmp();
         return;
     }
+    if (hr_bracket_calls(idx, kinds[k].bracket))
+        return;
+    idx = g_reactionWord;
+    table = kinds[k].table;
 
     slot = (table >> 2) + idx;
     g_stateBits8c |= 4u;

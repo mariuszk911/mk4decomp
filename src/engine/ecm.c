@@ -152,8 +152,16 @@ void ECM_ParseFrameHeader(ecm_state *state)
         return;
     }
     state->status = 0;
+#ifdef NON_MATCHING
+    /* little-endian on disk, whatever the host */
+    state->offset_a = (s32)((u32)buf[4] | (u32)buf[5] << 8 |
+                            (u32)buf[6] << 16 | (u32)buf[7] << 24);
+    state->offset_b = (s32)((u32)buf[8] | (u32)buf[9] << 8 |
+                            (u32)buf[10] << 16 | (u32)buf[11] << 24);
+#else
     state->offset_a = *(s32 *)(buf + 4);
     state->offset_b = *(s32 *)(buf + 8);
+#endif
 }
 
 /*

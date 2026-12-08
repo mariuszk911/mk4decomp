@@ -37,6 +37,10 @@
  * NATIVE-ONLY twin: the matching build synthesizes the original bytes.
  */
 #ifdef NON_MATCHING
+/* Current state (WP 7.57): opcodes whose handler is not converted here are
+ * no longer held. The core loop tail-calls the handler's VA through
+ * MK4_ResolveCode, as the original's `jmp [0x4e8970 + op*4]` does; the
+ * lifted handler runs until it re-enters the VM or installs a wait. */
 
 #include "portable/mem_model.h"
 
@@ -145,32 +149,6 @@ static void vm_install_wait(unsigned int selfVA, unsigned int tag24)
     g_currentNodeIdx = q + 1;
     NODE_W(cam, 4) = q + 1;
     NODE_W(g_baseSel, 0x84) = 0;
-}
-
-/* ---- unknown / foreign-cluster opcode: keep the stream positioned and
- * report. The PC has already advanced past the command word, so step it
- * back one word; the VM retries the same opcode next frame. ---- */
-static void vm_unknown_op(unsigned int op, unsigned int target)
-{
-    static unsigned int seen[256];
-
-    NODE_W(g_baseSel, 0x48) -= 1;
-    if (op < 256u && !seen[op]) {
-        seen[op] = 1;
-        SDL_Log("VMOP %u -> 0x%08x unconverted (foreign cluster) - stream held",
-                op, target);
-    }
-    /* Re-arm the VM itself so the retry actually happens. Without this the
-     * node keeps whatever callback brought it here - the tagged-pop
-     * trampoline 0x429680 after a script tail - and that trampoline pops a
-     * continuation every other frame with nothing pushed back: +4 walks
-     * down through the node header into the previous node's tail (TSTACK
-     * base-4, base-8, ... base-152) and the garbage it dispatches faults.
-     * Measured on the tower pair's script at 0x4eabb0: op 40 held at frame
-     * 2128, fault at 2218. */
-    NODE_W(g_baseSel, 8) = 0x459510u;
-    g_pendingNodeType = 1;
-    g_framePauseFlag = 1;
 }
 
 /* ---- op 1 (0x459a40): repeat = operand -> group+0x28, fetch anim ->
@@ -476,7 +454,7 @@ void VMWait3c_0045b590(void)
  * (0x542071); when it is 2 an anim id follows in the stream and goes to
  * group+0x24. ---- */
 
-#define VM_OPBYTE2 (*(unsigned char *)MK4_VA(unsigned char, 0x542071u))
+#define VM_OPBYTE2 ((unsigned char)(*MK4_VA(unsigned int, 0x542070u) >> 8))   /* byte 1 of the u32 */
 #define g_roundFlag537f04 (*(unsigned int *)MK4_VA(unsigned int, 0x537f04u))
 
 static void vm_pause_test_prefix(void)      /* 0x45bfe0 */
@@ -913,7 +891,14 @@ void PendingMatch_00459510(void)
             break;
 
         default:
-            vm_unknown_op(op, target);
+            /* A handler converted elsewhere or not at all. The original
+             * dispatch is a tail jump (`jmp [0x4e8970 + op*4]`): the handler
+             * either jumps back into the VM itself or installs a wait and
+             * pauses, so run it in place of the rest of this loop. Where
+             * the original tail-jumps back into the VM, the C nests one call
+             * per such op until the next wait; scripts reach a wait within
+             * a few ops, so the depth stays small. */
+            ((void (*)(void))MK4_ResolveCode(target))();
             return;
         }
         if (g_framePauseFlag != 0)

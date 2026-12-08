@@ -119,6 +119,41 @@ extern unsigned int g_str_00461980;
 
 extern unsigned int g_arr_461640;
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+/* 0x461640. Spawns one node per record of the table at 0x4ea070: records
+ * of three words (kind, arg1, arg2), ended by a negative kind. Each spawn
+ * hands its record to the handler 0x461980 (work type 0x30) through
+ * 0x54207c/0x542084/0x542088. Leaves 8 in 0x54206c and 0x53a748. */
+#define TW_COUNT   (*MK4_VA(unsigned int, 0x542080u))   /* records spawned */
+#define TW_SCRATCH (*MK4_VA(unsigned int, 0x54206cu))
+#define TW_RECORD  (*MK4_VA(unsigned int, 0x542048u))   /* record word index */
+#define TW_KIND    (*MK4_VA(unsigned int, 0x54207cu))
+#define TW_ARG1    (*MK4_VA(unsigned int, 0x542084u))
+#define TW_ARG2    (*MK4_VA(unsigned int, 0x542088u))
+
+void TableWalk3StrideCall(void)
+{
+    const unsigned int table = 0x4ea070u >> 2;
+
+    TW_COUNT = 0;
+    TW_SCRATCH = 0;
+    TW_RECORD = table;
+    TW_KIND = *MK4_NODE(unsigned int, TW_RECORD);
+    while ((int)TW_KIND >= 0) {
+        TW_ARG1 = MK4_NODE_AT(unsigned int, TW_RECORD, 4);
+        TW_ARG2 = MK4_NODE_AT(unsigned int, TW_RECORD, 8);
+        StoreTwoCall(0x461980, 0x30);
+        TW_COUNT++;
+        TW_SCRATCH = TW_COUNT * 3;
+        TW_RECORD = table + TW_SCRATCH;
+        TW_KIND = *MK4_NODE(unsigned int, TW_RECORD);
+    }
+    TW_SCRATCH = 8;
+    *MK4_VA(unsigned int, 0x53a748u) = 8;
+}
+#else
 __declspec(naked) void TableWalk3StrideCall(void) {
     __asm {
         push    esi
@@ -161,3 +196,4 @@ loopInner:
         ret
     }
 }
+#endif

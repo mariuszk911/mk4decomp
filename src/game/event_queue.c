@@ -41,7 +41,11 @@ extern void EventQueueDrainLoop(void);
  */
 void DispatchEventQueue(void)
 {
+#ifdef MK4_ARENA   /* the VA, not the host address of the arena cell */
+    unsigned int total = (MK4_UNPTR(&g_eventQueueDrainBase) + 80u) >> 2;
+#else
     unsigned int total = ((unsigned int)&g_eventQueueDrainBase + 80) >> 2;
+#endif
     g_xformEntityIdx = g_eventQueueActive;
     g_eventQueueTotal = total;
     EventQueueDrainLoop();

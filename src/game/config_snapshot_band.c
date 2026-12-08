@@ -113,9 +113,11 @@ void Config_RestoreGlobals(void)
         GW(0x52ab40u) = GW(0x543a68u);
     }
 
-    /* the options screens' settings, restored unconditionally */
-    GB(0x4f360cu) = GB(0x543ab4u);
-    GB(0x4f3610u) = GB(0x543ab4u);
+    /* the options screens' settings, restored unconditionally.
+     * 0x543ab4 (g_blood) is a 32-bit int; extract its low byte by value so
+     * big-endian does not copy the 0x00 MSB into the 1-byte blood flags. */
+    GB(0x4f360cu) = (unsigned char)GW(0x543ab4u);
+    GB(0x4f3610u) = (unsigned char)GW(0x543ab4u);
     GW(0x4f3608u) = GW(0x543ab0u);
     GW(0x4f3404u) = GW(0x543aacu);
     GW(0x53a1f0u) = GW(0x543a9cu);

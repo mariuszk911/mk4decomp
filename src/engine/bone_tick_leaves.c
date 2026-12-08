@@ -56,9 +56,11 @@ extern void BootMod6487eClampAndChainMul10(void);
 #define g_launchSrc52ab10  (*(unsigned int *)MK4_VA(unsigned int, 0x52ab10u))
 #define g_scale4d5318      (*(unsigned int *)MK4_VA(unsigned int, 0x4d5318u))
 
-#define g_chanR            (*(unsigned short *)MK4_VA(unsigned short, 0xab4e44u))
-#define g_chanG            (*(unsigned short *)MK4_VA(unsigned short, 0xab4e48u))
-#define g_chanB            (*(unsigned short *)MK4_VA(unsigned short, 0xab4e4cu))
+/* The colour channels are 32-bit variables whose low half the original
+ * reads and writes with word moves: see MK4_Lo16 / MK4_SetLo16. */
+#define CHAN_R             0xab4e44u
+#define CHAN_G             0xab4e48u
+#define CHAN_B             0xab4e4cu
 #define g_vec4e50          (*(unsigned int *)MK4_VA(unsigned int, 0xab4e50u))
 #define g_vec4e54          (*(unsigned int *)MK4_VA(unsigned int, 0xab4e54u))
 #define g_vec4e58          (*(unsigned int *)MK4_VA(unsigned int, 0xab4e58u))
@@ -211,15 +213,15 @@ void ThreeChanPackClamp(int arg)
     unsigned int g = (((unsigned int)(arg >> 8)) & 0xffu) << 8;
     unsigned int b = ((unsigned int)arg & 0xffu) << 8;
 
-    r += g_chanR;
-    g += g_chanG;
-    b += g_chanB;
+    r += MK4_Lo16(CHAN_R);
+    g += MK4_Lo16(CHAN_G);
+    b += MK4_Lo16(CHAN_B);
     if (r > 0xfe00u) r = 0xfe00u;
     if (g > 0xfe00u) g = 0xfe00u;
     if (b > 0xfe00u) b = 0xfe00u;
-    g_chanG = (unsigned short)g;
-    g_chanR = (unsigned short)r;
-    g_chanB = (unsigned short)b;
+    MK4_SetLo16(CHAN_G, (unsigned short)g);
+    MK4_SetLo16(CHAN_R, (unsigned short)r);
+    MK4_SetLo16(CHAN_B, (unsigned short)b);
     g_vec4e58 = 0;
     g_vec4e54 = 0;
     g_vec4e50 = 0;

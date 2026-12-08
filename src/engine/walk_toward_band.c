@@ -288,9 +288,9 @@ void PoseBlendDriver(void)
     after = (int)g_walkSlot6c;
     before = (int)mstack_pop();
     g_slot70 = (unsigned int)before;
-    /* setg dl; dec; and 0x20000; + 0xffff0000: helped -> +1.0, else -1.0
-     * expressed as 0x10000 / 0xffff0000 */
-    g_slot74 = (after > before) ? 0x10000u : 0xffff0000u;
+    /* setg dl; dec; and 0x20000; + 0xffff0000: if the nudge made the
+     * angle larger, blend the other way (-1.0), otherwise along it (+1.0) */
+    g_slot74 = (after > before) ? 0xffff0000u : 0x10000u;
 
     node = g_groupHead;
     MK4_NODE_AT(unsigned int, node, 0x54) = g_slot7c;
@@ -561,13 +561,6 @@ void FightGroupInit_00430430(void)
     g_xformEntityIdx = slot;
     g_xformEntityIdx = *(unsigned int *)MK4_PTR(slot * 4);
 #ifdef TARGET_SDL
-    /* MK4_ARENA_INTRO=1 arms the per-stage camera intro (arena_intro_band.c).
-     * It animates the camera correctly - a radius-7 arc with a decaying
-     * spin - but the scene ends up out of frame, so the default keeps the
-     * previous static viewpoint rather than regressing to a black screen.
-     * See the fight-scene status note. */
-    { extern char *getenv(const char *);
-      if (!getenv("MK4_ARENA_INTRO")) g_xformEntityIdx = 0; }
     /* MK4_TRACE_INTRO: which stage index the fight picked and which intro
      * entry the table at 0x4e3a30 hands it. */
     { extern void SDL_Log(const char *, ...); extern char *getenv(const char *);
@@ -912,17 +905,24 @@ void DiffMul10Loop(void)
     DivLongPushCall();
     if (g_framePauseFlag != 0)
         return;
-    for (i = 0; i < 3; i++) {
-        int s = (int)*(unsigned int *)MK4_PTR(g_xformEntityIdx * 4);
-        int r = wt_fixmul16((int)g_walkSlot6c, s);
-        g_xformEntityIdx += 1;
-        g_slot70 = (unsigned int)r;
-        g_loopSpent = (unsigned int)(2 - i);
-        *(unsigned int *)MK4_PTR(g_currentNodeIdx * 4) = (unsigned int)r;
+    /* The original runs one product ahead: it multiplies src[0] first, then
+     * for each of the three outputs stores the pending product and computes
+     * the next. So it also reads src[3], leaves src[3] * t in 0x542070 and
+     * the loop counter 0x53a1ac at -1. Both pointers are restored. */
+    g_slot70 = (unsigned int)wt_fixmul16((int)g_walkSlot6c,
+                    (int)*(unsigned int *)MK4_PTR(g_xformEntityIdx * 4));
+    g_xformEntityIdx += 1;
+    for (i = 2; i >= 0; i--) {
+        g_loopSpent = (unsigned int)i;
+        *(unsigned int *)MK4_PTR(g_currentNodeIdx * 4) = g_slot70;
         g_currentNodeIdx += 1;
+        g_slot70 = (unsigned int)wt_fixmul16((int)g_walkSlot6c,
+                        (int)*(unsigned int *)MK4_PTR(g_xformEntityIdx * 4));
+        g_xformEntityIdx += 1;
     }
+    g_loopSpent = (unsigned int)-1;
     g_currentNodeIdx -= 3;
-    g_xformEntityIdx -= 4;           /* the original leaves ent one past */
+    g_xformEntityIdx -= 4;
 }
 
 /* TripleArrayDiffClamp - 0x004251f0 (207b): dst[i] = wrap-shortest

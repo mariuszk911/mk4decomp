@@ -26,7 +26,12 @@ extern unsigned int g_currentNodeIdx;
 extern void StorePauseImulShr16(void);
 void PackedAdvanceCallTailJmp(packed_ptr arg) {
     g_currentNodeIdx = (unsigned int)((int)arg >> 2);
+#ifdef NON_MATCHING
+    /* the walk offset is the first word of the packed record, in the arena */
+    g_walkCallback = *(unsigned int *)MK4_PTR(g_currentNodeIdx * 4);
+#else
     g_walkCallback = *(void (**)(void))(g_currentNodeIdx * 4);
+#endif
     g_currentNodeIdx++;
     StorePauseImulShr16();
     if (g_framePauseFlag) return;

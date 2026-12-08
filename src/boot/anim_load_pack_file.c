@@ -31,6 +31,15 @@ extern void ShowErrorMessage(const char *msg);
 
 #define g_animPackBase (*(unsigned int *)MK4_VA(unsigned int, 0x524358u))
 
+#ifdef TARGET_AMIGA
+/* The reference image keeps these path strings at fixed VAs; use literals so
+ * a different shipped image cannot make the pack path garbage. */
+static const char k_anim_dir[]       = "c:\\source\\mk4\\win\\anim\\";
+static const char k_anim_name[]      = "animdat4";
+static const char k_anim_malloc_msg[] = "Anim_malloc()";
+extern void MK4_PalFatal(const char *msg);
+#endif
+
 void ListInitLoop(void)
 {
     unsigned int rec = 0x4ffdecu;
@@ -54,8 +63,15 @@ void Init0AndMax(void)
 unsigned int Anim_LoadPackFile(unsigned int name_va)
 {
     char path[256];
+#ifdef TARGET_AMIGA
+    const char *dir = k_anim_dir;
+    const char *name = (name_va == 0x4d5084u)
+                           ? k_anim_name
+                           : (const char *)MK4_PTR(name_va);
+#else
     const char *dir = (const char *)MK4_PTR(0x4d506cu);
     const char *name = (const char *)MK4_PTR(name_va);
+#endif
     int f1, f0, size1, size0;
     unsigned int base, cur, rec;
     unsigned char *host;
@@ -71,7 +87,13 @@ unsigned int Anim_LoadPackFile(unsigned int name_va)
     base = LoadArgPushCall((unsigned int)size1);
     g_animPackBase = base;
     if (base == 0) {
+#ifdef TARGET_AMIGA
+        /* OnceCall ignores this function's result, and the later stream walk
+         * dereferences the empty pack; stop instead of faulting there. */
+        MK4_PalFatal(k_anim_malloc_msg);
+#else
         ShowErrorMessage((const char *)MK4_PTR(0x4d504cu));
+#endif
         if (g_animPackBase == 0)
             return 0;
     }

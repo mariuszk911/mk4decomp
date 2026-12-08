@@ -423,7 +423,8 @@ function-naming pass proceeds.
    ..., MCI_FROM | MCI_TO packet)`. Substitute your own play call;
    keep the function signature stable so callers in
    `helper_gsm_sub_other1.c` still link.
-5. **Replace ECM cinematics with a modern container**: hook `ECM_Open`
-   / `ECM_PlayThread`. As `architecture.md` notes, re-encoding the 16
-   cinematics is far cheaper than re-implementing the Huffman video
-   codec.
+5. **ECM cinematics**: play the original files natively. The ECM
+   audio is IMA ADPCM (22050 Hz mono, 1 s per group) and decodes with
+   `ESF_DecodeADPCM`; stream it through the DSound shim. The video
+   codec is mapped in `architecture.md` ("ECM cinematic format"), so
+   re-encoding to another container is no longer needed.

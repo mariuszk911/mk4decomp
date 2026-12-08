@@ -58,7 +58,7 @@ static void bone_zero_fields(unsigned int node)
 
 void MStackPush3LinkedListZeroWalk(void)
 {
-    unsigned int top, head, node, taken, rest;
+    unsigned int top, head, node, taken, rest = 0;
 
     top = g_matrixStackTop + 1;
     g_matrixStackTop = top;
@@ -86,7 +86,9 @@ void MStackPush3LinkedListZeroWalk(void)
             node = W(g_xformEntityIdx);
             g_slot74 = node;
             if (node == 0)
-                goto publish;          /* chain ran out: keep what we have */
+                goto publish;          /* chain ran out: the spare chain is
+                                        * left empty (0), not with the nodes
+                                        * just handed out */
             g_xformEntityIdx = node;
             bone_zero_fields(node);
             taken = g_pendingNodeType + 1;
@@ -97,9 +99,8 @@ void MStackPush3LinkedListZeroWalk(void)
         rest = W(g_xformEntityIdx);
         g_slot74 = rest;
         W(g_xformEntityIdx) = 0;
-        head = g_slot74;
 publish:
-        g_spareNodeChain = head;
+        g_spareNodeChain = rest;
     }
 
     g_walkCallback = g_pendingNodeType;

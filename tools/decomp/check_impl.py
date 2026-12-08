@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Is a symbol REALLY implemented natively, or only weak-stubbed?
 
-`nm build/MK4.native.full | grep " T _name"` does NOT answer this: the
+`nm build/linux/MK4.native.full | grep " T _name"` does NOT answer this: the
 weak stub in engine_autostubs.c produces a T entry of its own, so every
 stubbed name looks implemented. Reading that as coverage makes a no-op
 look like a conversion.

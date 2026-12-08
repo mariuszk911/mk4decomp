@@ -8,6 +8,7 @@ backend is linked per build, selected by `TARGET` (see the Makefile):
 | `win32` (default) | `src/platform/win32/` | MSVC 5.0 (matching) / mingw | the original engine's Win32/Glide/DSound layer - **frozen** for matching |
 | `sdl`  | `src/platform/sdl/` | clang / mingw | native port (SDL2 + OpenGL + SDL_audio) - stub |
 | `web`  | `src/platform/web/` | emscripten | WASM port (WebGL + WebAudio + virtual FS) - stub |
+| `amiga` | `src/platform/amiga/` | m68k-amigaos-gcc (Docker) | AmigaOS/m68k port (Intuition, P96/MiniGL, AHI) - build skeleton; see `amiga/PORTING.md` |
 
 WASM is **one backend among these**, never privileged. A native-SDL port
 builds `TARGET=sdl` and never compiles `web/`. The build axes are

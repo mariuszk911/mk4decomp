@@ -7,7 +7,7 @@
  * is the byte the original process saw at `va`. The packed-ptr / absolute
  * accessors in include/portable/mem_model.h index through it.
  *
- * Build the blob with tools/decomp/extract_arena.py (-> build/arena.bin),
+ * Build the blob with tools/decomp/extract_arena.py (-> build/data/arena.bin),
  * then load it once at startup (native: from file; WASM: from a preloaded
  * asset buffer).
  */
@@ -30,5 +30,11 @@ int MK4_ArenaInitFromFile(const char *path);
  * at VAs above the original image, so they must be inside the arena for the
  * MK4_PTR seam to reach them. `extra` = 0 is the plain loader. */
 int MK4_ArenaInitFromFileReserve(const char *path, unsigned extra);
+
+/* Build the same image in memory from the original MK4.EXE (the PE file
+ * extract_arena.py reads), plus `extra` zeroed bytes. Lets a release run
+ * from the user's own MK4.EXE without a prepared arena.bin. Returns 1 on
+ * success, 0 if the file is missing, not a PE or not based at 0x400000. */
+int MK4_ArenaInitFromExeReserve(const char *path, unsigned extra);
 
 #endif /* MK4_PORTABLE_ARENA_H */

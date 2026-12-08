@@ -259,7 +259,8 @@ extern int  Audio_PlaySoundId(int id, int a, int b);
  * iterator; a tag below 100 or inside [0x157c, 0x1590] runs the iterator too
  * and then FALLS THROUGH - the ranges gate the reset, not the sound. The
  * sound: TableSearch names a slot -> Audio_TimerSet on its entry; a miss
- * plays tag+2000 (below 100) or tag/10 (the 0x66666667 magic divide) and
+ * plays tag+2000 (below 100) or tag/5 (the 0x66666667 magic divide: the high
+ * word is x*0.4 and the following sar 1 makes it x/5) and
  * parks the call's s8 result in g_eventArmReload. Everything is gated off
  * while g_texXorKey is non-zero. */
 void TaggedSceneDispatch(int tag)
@@ -295,7 +296,7 @@ void TaggedSceneDispatch(int tag)
     if (si <= 0x64)
         id = (int)si + 0x7d0;
     else
-        id = (int)si / 10;
+        id = (int)si / 5;
     g_eventArmReload = (unsigned int)(int)(signed char)
         Audio_PlaySoundId(id, -1, -1);
 }
@@ -305,6 +306,19 @@ void TaggedSceneDispatch(int tag)
  * ifdef/else pair. */
 #endif
 
+#ifdef NON_MATCHING
+/* Same body as the matching one below, with the matrix stack addressed
+ * through the arena: the raw `top * 4` deref is right on the flat x86 image
+ * and segfaulted the Linux build in fight setup (MoveSel_0048d1d0). */
+void PushSetEventQueueCallStore(void) {
+    g_matrixStackTop++;
+    *MK4_NODE(unsigned int, g_matrixStackTop) = g_eventQueueEnd;
+    g_eventQueueEnd = 0x4e2670u >> 2;    /* &g_bootClampMod6Base >> 2 */
+    StoreTwoCall(0x00426da0, 0x23c);
+    g_eventQueueEnd = *MK4_NODE(unsigned int, g_matrixStackTop);
+    g_matrixStackTop--;
+}
+#else
 void PushSetEventQueueCallStore(void) {
     unsigned int top;
     top = g_matrixStackTop + 1;
@@ -316,3 +330,4 @@ void PushSetEventQueueCallStore(void) {
     g_eventQueueEnd = *(unsigned int *)(top * 4);
     g_matrixStackTop = top - 1;
 }
+#endif

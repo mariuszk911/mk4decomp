@@ -53,10 +53,14 @@
 #define g_animFrameLimit (*(unsigned int *)MK4_VA(unsigned int, 0x523b24u))
 #define ANIM_NIBTAB      ((unsigned short *)MK4_VA(unsigned short, 0x524158u))
 
-/* the original's frame is 0x260 bytes: four byte arrays of 68 and one
- * dword array of 62, i.e. three components for up to twenty-odd bones */
-#define ANIM_MAXB   68
-#define ANIM_MAXW   62
+/* The decoder keeps three components per bone. The original frame is
+ * 0x260 bytes, but the hard 68/62 split from the first transcription only
+ * covers ~20 bones. Goro's compressed clips carry 24 bones (72
+ * components), which overran these arrays and corrupted the later locals
+ * (out pointer, scalars, bit reader) - the pose then spun. Size for the
+ * largest skeleton instead of the common case. */
+#define ANIM_MAXB   96
+#define ANIM_MAXW   96
 
 /* --- the bit reader, held as a VA so the seeks stay in game space ---- */
 typedef struct {
@@ -233,6 +237,12 @@ void Anim_DecodeBitstream(void)
                 if (keyed[i3 + k] == 0)
                     continue;
                 look = b.buf & 0xffu;
+                /* The original peeks into the prefetched next dword when
+                 * fewer than 8 bits are left; masking only the current
+                 * buffer picked the wrong table entry (verified against
+                 * the x86 by tools/amiga/difftest/anim_decode_diff.py). */
+                if (b.bits < 8)
+                    look = (b.buf + (*(unsigned int *)MK4_PTR(b.va) << b.bits)) & 0xffu;
                 ent  = ANIM_NIBTAB[look];
                 used = ent & 0xfu;
                 add  = (int)ent >> 7;

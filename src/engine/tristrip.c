@@ -39,6 +39,12 @@ void AdvanceTriStripRing(s16 v0, s16 v1, s16 v2)
     g_triStripRingA[1] = g_triStripRingA[2];
     g_triStripRingB[0] = g_triStripRingB[1];
     g_triStripRingB[1] = g_triStripRingB[2];
+#if defined(NON_MATCHING) && defined(MK4_ARENA)
+    {
+        extern void MK4_VideoSubRingAdvance(void);
+        MK4_VideoSubRingAdvance();
+    }
+#endif
     g_triStripX0 = v0;
     g_triStripX1 = v1;
     g_triStripX2 = v2;

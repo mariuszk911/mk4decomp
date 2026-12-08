@@ -18,6 +18,7 @@
  */
 #ifdef NON_MATCHING
 #include "portable/mem_model.h"
+#include "portable/q12.h"
 
 #ifndef MK4_ARENA   /* aliased below for the relocated targets */
 extern unsigned int g_currentNodeIdx, g_currentNodeFlags, g_walkCallback;
@@ -165,19 +166,17 @@ void RenderSceneGraphIterate(void)
 
     if (MK4_NODE_AT(int, idx, 0x60) == 0 && MK4_NODE_AT(int, idx, 0x64) == 0 &&
         MK4_NODE_AT(int, idx, 0x68) == 0) {
-        unsigned int m = g_currentNodeIdx;
+        /* No rotation: a 3x3 Q12 identity (nine s16 entries), with only the
+         * first entry negated for a mirrored node - mirror X, keep Y and Z. */
+        short *mat = MK4_NODE(short, g_currentNodeIdx);
 
+        MK4_Q12_MAT3_DIAG(mat, 0x1000);
         if ((g_cj_0054205c & 1) == 0) {
-            MK4_NODE_AT(unsigned int, m, 0) = 0x1000;
             g_eventQueueNotMask = 1;
         } else {
-            MK4_NODE_AT(unsigned int, m, 0) = 0xf000;
+            mat[0] = (short)0xf000;
             g_xformDirtyFlags |= 0x30;
         }
-        MK4_NODE_AT(unsigned int, m, 4)  = 0;
-        MK4_NODE_AT(unsigned int, m, 8)  = 0x1000;
-        MK4_NODE_AT(unsigned int, m, 12) = 0;
-        MK4_NODE_AT(unsigned short, m, 16) = 0x1000;
     } else {
         g_dualC = ((g_cj_0054205c >> 0x18) & 7u) + 0x13de22u;
         g_eventQueueCurrent = *MK4_NODE(unsigned int, g_dualC);
@@ -220,7 +219,7 @@ void RenderSceneGraphIterate(void)
     }
 
     if ((g_cj_0054205c & 2) == 0) {
-        g_mat3x3_007af9a0 = g_dispatchSave1533;
+        g_mat3x3_007af9a0 = *MK4_VA(short, 0xab4888u);   /* m[8] of the s16 matrix at 0xab4878 */
         *(unsigned int *)MK4_VA(unsigned int, 0x7af990u) = g_vtxMatBase;
         *(unsigned int *)MK4_VA(unsigned int, 0x7af994u) = g_dispatchSave1530;
         *(unsigned int *)MK4_VA(unsigned int, 0x7af998u) = g_dispatchSave1531;

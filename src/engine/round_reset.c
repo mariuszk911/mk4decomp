@@ -287,13 +287,14 @@ void RoundReset(void)
     }
     *MK4_VA(unsigned int, 0x53a3e4u) = 0x10000;
     *MK4_VA(unsigned int, 0x53a474u) = 0x10000;
+    /* The round-win counters are cleared only on the first round of a
+     * match (0x537f30 == 1); later rounds keep them, so a match can end
+     * on wins. */
     g_walkCallback = *MK4_VA(unsigned int, 0x537f30u);
     if (*MK4_VA(unsigned int, 0x537f30u) == 1) {
         *MK4_VA(unsigned int, 0x53a6e0u) = 0;
         *MK4_VA(unsigned int, 0x537ea4u) = 0;
     }
-    *MK4_VA(unsigned int, 0x53a6e0u) = 0;
-    *MK4_VA(unsigned int, 0x537ea4u) = 0;
     *MK4_VA(unsigned int, 0x541df0u) = 0;
     *MK4_VA(unsigned int, 0x541df4u) = 0;
     *MK4_VA(unsigned char, 0x54380cu) = 0;

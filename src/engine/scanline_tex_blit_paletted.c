@@ -152,7 +152,7 @@ extern unsigned int g_dispatchSave1404;
 #define g_dispatchSave1346 (*(unsigned int *)MK4_VA(unsigned int, 0xf4d044u))
 #define g_dispatchSave1357 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f4cu))
 #define g_dispatchSave1358 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f50u))
-#define g_dispatchSave1367 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f7cu))
+#define g_dispatchSave1367 (*(unsigned char *)MK4_VA(unsigned char, 0xf70f7cu))   /* the shade byte */
 #define g_dispatchSave1371 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f88u))
 #define g_dispatchSave1373 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f90u))
 #define g_dispatchSave1374 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f98u))

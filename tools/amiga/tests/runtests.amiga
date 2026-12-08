@@ -1,0 +1,105 @@
+FailAt 21
+Stack 262144
+; MK4 m68k unit tests (run from RAM:)
+; PROGDIR: is the drawer holding this script and tests/.
+CD RAM:
+MakeDir RAM:tests
+MakeDir RAM:build
+CD build
+MakeDir RAM:build/test
+MakeDir RAM:build/test/host
+CD RAM:
+Copy PROGDIR:tests/#? RAM:tests/ ALL
+Delete PROGDIR:tests.log
+Echo "MK4 m68k tests" >PROGDIR:tests.log
+RAM:tests/test_anim >PROGDIR:log_test_anim.txt
+If ERROR
+ Echo "FAIL test_anim" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_anim" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_arena_io >PROGDIR:log_test_arena_io.txt
+If ERROR
+ Echo "FAIL test_arena_io" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_arena_io" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_be_arena >PROGDIR:log_test_be_arena.txt
+If ERROR
+ Echo "FAIL test_be_arena" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_be_arena" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_endian >PROGDIR:log_test_endian.txt
+If ERROR
+ Echo "FAIL test_endian" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_endian" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_esf >PROGDIR:log_test_esf.txt
+If ERROR
+ Echo "FAIL test_esf" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_esf" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_file_amiga >PROGDIR:log_test_file_amiga.txt
+If ERROR
+ Echo "FAIL test_file_amiga" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_file_amiga" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_geo >PROGDIR:log_test_geo.txt
+If ERROR
+ Echo "FAIL test_geo" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_geo" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_font >PROGDIR:log_test_font.txt
+If ERROR
+ Echo "FAIL test_font" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_font" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_input >PROGDIR:log_test_input.txt
+If ERROR
+ Echo "FAIL test_input" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_input" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_q12_matrix >PROGDIR:log_test_q12_matrix.txt
+If ERROR
+ Echo "FAIL test_q12_matrix" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_q12_matrix" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_amiga_hooks >PROGDIR:log_test_amiga_hooks.txt
+If ERROR
+ Echo "FAIL test_amiga_hooks" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_amiga_hooks" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_joystick >PROGDIR:log_test_joystick.txt
+If ERROR
+ Echo "FAIL test_joystick" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_joystick" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_smoke >PROGDIR:log_test_smoke.txt
+If ERROR
+ Echo "FAIL test_smoke" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_smoke" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_texture >PROGDIR:log_test_texture.txt
+If ERROR
+ Echo "FAIL test_texture" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_texture" >>PROGDIR:tests.log
+EndIf
+RAM:tests/test_timer_math >PROGDIR:log_test_timer_math.txt
+If ERROR
+ Echo "FAIL test_timer_math" >>PROGDIR:tests.log
+Else
+ Echo "PASS test_timer_math" >>PROGDIR:tests.log
+EndIf
+Echo "done" >>PROGDIR:tests.log

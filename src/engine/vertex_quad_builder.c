@@ -257,9 +257,12 @@ have:
                     *(unsigned char *)MK4_PTR(tbl + (unsigned)(shade * 4) + 2),
                     *(unsigned char *)MK4_PTR(tbl + (unsigned)(shade * 4) + 2) & 0xf); } }
 #endif
+        /* Texture slot records at tbl + shade*4 are written as two u16s by
+         * geo.c (rec+0 and rec+2). Read the u16 by value so the low nibble is
+         * endian-neutral (a u8 read at +2 reads the high byte on big-endian). */
         *(unsigned short *)MK4_PTR(dst + 0x1a) = (unsigned short)
-            ((*(unsigned char *)MK4_PTR(tbl + (unsigned)(shade * 4) + 2) & 0xf)
-             | (*(unsigned short *)MK4_PTR(dst + 0x1a) & 0xfff0));
+            ((*(unsigned short *)MK4_PTR(tbl + (unsigned)(shade * 4) + 2) & 0xfu)
+             | (*(unsigned short *)MK4_PTR(dst + 0x1a) & 0xfff0u));
 
         dst += 0x1c;
         src += 8;

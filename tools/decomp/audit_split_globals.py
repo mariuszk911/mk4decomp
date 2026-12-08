@@ -25,7 +25,7 @@ import collections, glob, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIST = os.path.join(ROOT, 'tools/decomp/native_full_srcs.txt')
-EXE  = os.path.join(ROOT, 'build/MK4.native.full')
+EXE  = os.path.join(ROOT, 'build/linux/MK4.native.full')
 
 # Splits that are DELIBERATE. Each entry needs a reason, because the whole
 # point of the audit is that an undocumented split is a bug.

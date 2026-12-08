@@ -118,6 +118,33 @@ extern unsigned int g_fightAxisPosY;
  *   g_walkCallback = ecx; [eax*4 + 0x5c] = ecx; ret.
  */
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+#define DSF_PENDING_NODE (*(unsigned int *)MK4_VA(unsigned int, 0x54204cu))
+#define DSF_SCRATCH_A    (*(unsigned int *)MK4_VA(unsigned int, 0x54206cu))
+#define DSF_SCRATCH_B    (*(unsigned int *)MK4_VA(unsigned int, 0x542070u))
+
+/* Cancel a node's pending step: position -= velocity on x (+0x54/+0x6c)
+ * and z (+0x5c/+0x74). PositionClampCluster and Applier3 use it to undo a
+ * move that would cross the separation limit. */
+void DualSubFromField(void) {
+    unsigned int node = DSF_PENDING_NODE;
+    unsigned int vel = MK4_NODE_AT(unsigned int, node, 0x6c);
+    unsigned int pos = MK4_NODE_AT(unsigned int, node, 0x54) - vel;
+
+    DSF_SCRATCH_B = vel;
+    DSF_SCRATCH_A = pos;
+    MK4_NODE_AT(unsigned int, node, 0x54) = pos;
+
+    node = DSF_PENDING_NODE;
+    vel = MK4_NODE_AT(unsigned int, node, 0x74);
+    pos = MK4_NODE_AT(unsigned int, node, 0x5c) - vel;
+    DSF_SCRATCH_B = vel;
+    DSF_SCRATCH_A = pos;
+    MK4_NODE_AT(unsigned int, node, 0x5c) = pos;
+}
+#else
 void DualSubFromField(void) {
     __asm {
         mov     eax, dword ptr [g_pendingNodeType]
@@ -138,4 +165,4 @@ void DualSubFromField(void) {
         mov     dword ptr [eax*4 + 0x5c], ecx
         }
 }
-
+#endif

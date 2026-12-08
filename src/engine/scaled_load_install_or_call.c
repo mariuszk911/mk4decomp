@@ -33,14 +33,23 @@ extern void *g_litNineFlag;
 #define g_walkCallback (*(unsigned int *)MK4_VA(unsigned int, 0x54206cu))
 #endif
 
+#ifdef MK4_ARENA
+/* takes the record's VA (it uses va >> 2 as a node), not a host address */
+extern void PackedAdvanceCallTailJmp(packed_ptr va);
+#else
 extern int PackedAdvanceCallTailJmp(void *p);
+#endif
 
 /* @addr 0x00433960 */
 void ScaledLoadInstallOrCall_00433960(void) {
     unsigned int cb = *(unsigned int*)MK4_PTR((g_baseSel * 4 + 0x30));
     g_walkCallback = cb;
     if (cb) {
+#ifdef MK4_ARENA
+        PackedAdvanceCallTailJmp(0x4e4500u);   /* VA of g_litEightFlag */
+#else
         PackedAdvanceCallTailJmp(&g_litEightFlag);
+#endif
     }
 }
 
@@ -49,6 +58,10 @@ void ScaledLoadInstallOrCall_00433990(void) {
     unsigned int cb = *(unsigned int*)MK4_PTR((g_baseSel * 4 + 0x30));
     g_walkCallback = cb;
     if (cb) {
+#ifdef MK4_ARENA
+        PackedAdvanceCallTailJmp(0x4e4528u);   /* VA of g_litNineFlag */
+#else
         PackedAdvanceCallTailJmp(&g_litNineFlag);
+#endif
     }
 }

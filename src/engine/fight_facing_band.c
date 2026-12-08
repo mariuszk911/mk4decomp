@@ -71,11 +71,11 @@ void MStackPush2ChainSwap(void);
 #define g_pointPosX        (*(unsigned int *)MK4_VA(unsigned int, 0xab4e50u))
 #define g_pointPosY        (*(unsigned int *)MK4_VA(unsigned int, 0xab4e54u))
 #define g_pointPosZ        (*(unsigned int *)MK4_VA(unsigned int, 0xab4e58u))
-/* WORD stores in the original - a dword alias here would spill into the
- * neighbouring colour channel. */
-#define g_pointColorR      (*(unsigned short *)MK4_VA(unsigned short, 0xab4e44u))
-#define g_pointColorG      (*(unsigned short *)MK4_VA(unsigned short, 0xab4e48u))
-#define g_pointColorB      (*(unsigned short *)MK4_VA(unsigned short, 0xab4e4cu))
+/* The colour channels are 32-bit variables whose low half the original
+ * writes with word stores (the high half is kept): see MK4_SetLo16. */
+#define POINT_COLOR_R      0xab4e44u
+#define POINT_COLOR_G      0xab4e48u
+#define POINT_COLOR_B      0xab4e4cu
 
 #define MSTACK_AT(i)       (*(unsigned int *)MK4_PTR((i) * 4u))
 
@@ -106,9 +106,9 @@ void Init6Struct(void)
     g_pointPosX = 0;
     g_pointPosY = 0;
     g_pointPosZ = 0;
-    g_pointColorR = 0x8000u;
-    g_pointColorG = 0x8000u;
-    g_pointColorB = 0x8000u;
+    MK4_SetLo16(POINT_COLOR_R, 0x8000u);
+    MK4_SetLo16(POINT_COLOR_G, 0x8000u);
+    MK4_SetLo16(POINT_COLOR_B, 0x8000u);
 }
 
 void DirtyFlagsManipB(void)

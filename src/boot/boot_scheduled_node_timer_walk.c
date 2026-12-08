@@ -253,7 +253,7 @@ LAB_0041f6ef:
         static int tr = -1; static unsigned char last; static unsigned n;
         unsigned char pad;
         if (tr < 0) tr = getenv("MK4_TRACE_PAD") != 0;
-        pad = *(unsigned char *)MK4_VA(unsigned char, 0x4d50b8u);
+        pad = (unsigned char)*MK4_VA(unsigned int, 0x4d50b8u);   /* low byte of the u32 */
         if (tr && pad != last && n < 30) { n++;
             extern unsigned int g_mk4FrameNo;
             SDL_Log("PAD f=%u %02x -> %02x after cb=%08x node=%x", g_mk4FrameNo,

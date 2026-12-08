@@ -169,37 +169,43 @@ extern void StateGateMStackOverlap(void);
 extern unsigned int g_matrixStack_arr;
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void InstallSelfPacked0x2005(void)
+#include "portable/code_va.h"
 
+#define NODE_W(n, off)  MK4_NODE_AT(unsigned int, (n), (off))
+
+/* The same wait state as InstallSelfChainSetB333v2, which also stamps the
+ * packed value 0x2005 into the walk callback and the controller's +0x74.
+ * Stored callbacks are code VAs, never host function pointers. */
+void InstallSelfPacked0x2005(void)
 {
-  int iVar1;
-  int iVar2;
-  
-  iVar1 = g_baseSel * 4;
-  iVar2 = MK4_NODE_AT(int, g_baseSel, 0x84);
-  *(undefined4 *)MK4_PTR((iVar1 + 0x84)) = 0;
-  if (iVar2 != 0) {
-    GuardedDirtyDispatch();
-    return;
-  }
-  LeaPlus22StoreSelf();
-  if (g_framePauseFlag == 0) {
+    unsigned int self = g_baseSel;
+    unsigned int resumed = NODE_W(self, 0x84);
+
+    NODE_W(self, 0x84) = 0;
+    if (resumed != 0) {
+        GuardedDirtyDispatch();
+        return;
+    }
+    LeaPlus22StoreSelf();
+    if (g_framePauseFlag != 0)
+        return;
+
     g_walkCallback = 0x2005;
-    MK4_NODE_AT(undefined4, g_baseSel, 0x74) = 0x2005;
+    NODE_W(g_baseSel, 0x74) = 0x2005;
     g_currentNodeFlags = 0xb333;
     g_eventQueueChild = 0x1e;
-    *(code **)(iVar1 + 8) = InstallSelfPacked0x2005;
-    MK4_NODE_AT(undefined4, g_baseSel, 0x84) = 1;
-    (g_currentNodeIdx) = *(int *)MK4_PTR((iVar1 + 4));
-    *MK4_NODE(undefined4, (g_currentNodeIdx)) = 0x1437a90;
-    (g_currentNodeIdx) = (g_currentNodeIdx) + 1;
-    *(int *)MK4_PTR((iVar1 + 4)) = (g_currentNodeIdx);
-    MK4_NODE_AT(undefined4, g_baseSel, 0x84) = 0;
+    NODE_W(self, 0x08) = MK4_CODE_VA(InstallSelfPacked0x2005);
+    NODE_W(g_baseSel, 0x84) = 1;
+
+    /* queue entry: tag 0x01 in the top byte, this function's VA below */
+    g_currentNodeIdx = NODE_W(self, 0x04);
+    *MK4_NODE(unsigned int, g_currentNodeIdx) = 0x01000000u + MK4_CODE_VA(InstallSelfPacked0x2005);
+    g_currentNodeIdx++;
+    NODE_W(self, 0x04) = g_currentNodeIdx;
+
+    NODE_W(g_baseSel, 0x84) = 0;
     StateGateMStackOverlap();
     g_framePauseFlag = 1;
-  }
-  return;
 }
 #else
 __declspec(naked) void InstallSelfPacked0x2005(void) {

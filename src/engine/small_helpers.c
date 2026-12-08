@@ -14,7 +14,7 @@
 #define g_baseSel (*(unsigned int *)MK4_VA(unsigned int, 0x542060u))
 #define g_currentNodeIdx (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
 #define g_fightGroupHead (*(unsigned int *)MK4_VA(unsigned int, 0x54205cu))
-#define g_lit16_00542074 (*(unsigned short *)MK4_VA(unsigned short, 0x542074u))
+#define g_lit16_00542074 ((unsigned short)*MK4_VA(unsigned int, 0x542074u))   /* low half of the u32 */
 #define g_walkCallback (*(unsigned int *)MK4_VA(unsigned int, 0x54206cu))
 #define g_xformDirtyFlags (*(unsigned int *)MK4_VA(unsigned int, 0x54208cu))
 #define g_zerotriple_00541de8 (*(unsigned int *)MK4_VA(unsigned int, 0x541de8u))

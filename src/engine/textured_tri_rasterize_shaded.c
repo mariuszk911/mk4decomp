@@ -34,7 +34,7 @@
 #define g_dispatchSave1364 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f68u))
 #define g_dispatchSave1365 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f6cu))
 #define g_dispatchSave1366 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f74u))
-#define g_dispatchSave1367 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f7cu))
+#define g_dispatchSave1367 (*(unsigned char *)MK4_VA(unsigned char, 0xf70f7cu))   /* the shade byte */
 #define g_dispatchSave1370 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f84u))
 #define g_dispatchSave1371 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f88u))
 #define g_dispatchSave1374 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f98u))

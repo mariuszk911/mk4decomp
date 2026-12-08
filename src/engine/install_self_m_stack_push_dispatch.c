@@ -167,54 +167,52 @@ extern void IncStoreCallIATDec(void);
 extern void PushPop84TripleCall(void);
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void InstallSelfMStackPushDispatch(void)
+#include "portable/code_va.h"
 
+#define NODE_W(n, off)  MK4_NODE_AT(unsigned int, (n), (off))
+
+/* A wait state driven by the event queue. The first call pops two words
+ * (0x542058, then the child count) off the queue at 0x542054 and copies the
+ * next word onto the controller's own queue (+0x04). Both calls then run
+ * IncStoreCallIATDec; bit 0 of the dirty flags ends the wait through the
+ * dispatcher. Otherwise this function becomes the per-frame callback and
+ * pauses (the first call runs PushPop84TripleCall before that). Stored
+ * callbacks are code VAs, never host function pointers. */
+void InstallSelfMStackPushDispatch(void)
 {
-  int iVar1;
-  int *piVar2;
-  int iVar3;
-  
-  iVar1 = g_baseSel * 4;
-  iVar3 = MK4_NODE_AT(int, g_baseSel, 0x84);
-  *(undefined4 *)MK4_PTR((iVar1 + 0x84)) = 0;
-  if (iVar3 == 0) {
-    g_cj_00542058 = MK4_NODE_AT(undefined4, g_cj_00542054, 0);
-    g_eventQueueChild = *MK4_NODE(undefined4, (g_cj_00542054 + 1));
-    g_cj_00542054 = g_cj_00542054 + 2;
-    piVar2 = (int *)MK4_PTR((g_baseSel * 4 + 4));
-    (g_currentNodeIdx) = *piVar2;
-    *MK4_NODE(undefined4, (g_currentNodeIdx)) = MK4_NODE_AT(undefined4, g_cj_00542054, 0);
-    (g_currentNodeIdx) = (g_currentNodeIdx) + 1;
-    *piVar2 = (g_currentNodeIdx);
+    unsigned int self = g_baseSel;
+    unsigned int resumed = NODE_W(self, 0x84);
+
+    NODE_W(self, 0x84) = 0;
+    if (resumed == 0) {
+        g_cj_00542058 = *MK4_NODE(unsigned int, g_cj_00542054);
+        g_cj_00542054++;
+        g_eventQueueChild = *MK4_NODE(unsigned int, g_cj_00542054);
+        g_cj_00542054++;
+        g_currentNodeIdx = NODE_W(g_baseSel, 0x04);
+        *MK4_NODE(unsigned int, g_currentNodeIdx) =
+            *MK4_NODE(unsigned int, g_cj_00542054);
+        g_currentNodeIdx++;
+        NODE_W(g_baseSel, 0x04) = g_currentNodeIdx;
+    }
+
     IncStoreCallIATDec();
-    if (g_framePauseFlag != 0) {
-      return;
+    if (g_framePauseFlag != 0)
+        return;
+    if (g_xformDirtyFlags & 1) {
+        StackPopDispatchTagged();
+        return;
     }
-    if (((byte)g_xformDirtyFlags & 1) != 0) {
-      StackPopDispatchTagged();
-      return;
+    if (resumed == 0) {
+        PushPop84TripleCall();
+        if (g_framePauseFlag != 0)
+            return;
     }
-    PushPop84TripleCall();
-    if (g_framePauseFlag != 0) {
-      return;
-    }
-  }
-  else {
-    IncStoreCallIATDec();
-    if (g_framePauseFlag != 0) {
-      return;
-    }
-    if (((byte)g_xformDirtyFlags & 1) != 0) {
-      StackPopDispatchTagged();
-      return;
-    }
-  }
-  *(code **)(iVar1 + 8) = InstallSelfMStackPushDispatch;
-  *(undefined4 *)MK4_PTR((iVar1 + 0x84)) = 1;
-  g_dualC = 1;
-  g_framePauseFlag = 1;
-  return;
+
+    NODE_W(self, 0x08) = MK4_CODE_VA(InstallSelfMStackPushDispatch);
+    NODE_W(self, 0x84) = 1;
+    g_dualC = 1;                      /* 0x54204c */
+    g_framePauseFlag = 1;
 }
 #else
 __declspec(naked) void InstallSelfMStackPushDispatch(void) {

@@ -24,6 +24,8 @@ void LoadGeoAsset_Default(void)
 
 static const char $SG_geofmt[] = "c:\\source\\mk4\\win\\geogfx\\%s";
 
+
+
 /*
  * @addr 0x004bd6e0
  *
@@ -46,6 +48,9 @@ static const char $SG_geofmt[] = "c:\\source\\mk4\\win\\geogfx\\%s";
  */
 #ifdef NON_MATCHING
 #include "portable/mem_model.h"
+#ifdef TARGET_AMIGA
+#include "platform/amiga_hooks.h"
+#endif
 
 extern int  Helper_Sprintf(char *buf, const char *fmt, ...);
 extern void Helper_GeoLoadPre(void);
@@ -90,9 +95,17 @@ void LoadGeoAsset_Textures(s32 index)
     Helper_GeoLoadPre();
 
     entry = *(unsigned int *)MK4_PTR(node) + (unsigned int)index * 12u;
+#ifdef TARGET_AMIGA
+    /* Image-independent: use the twin's own literal rather than the VA that
+     * shifts between shipped images. */
+    Helper_Sprintf(MK4_VA(char, 0x00ab43d8u),
+                   $SG_geofmt,
+                   (const char *)MK4_PTR(*(unsigned int *)MK4_PTR(entry)));
+#else
     Helper_Sprintf(MK4_VA(char, 0x00ab43d8u),
                    (const char *)MK4_PTR(0x004f6584u),
                    (const char *)MK4_PTR(*(unsigned int *)MK4_PTR(entry)));
+#endif
 
     size = FSYS_fsize(MK4_VA(char, 0x00ab43d8u));
 #ifdef TARGET_SDL
@@ -195,6 +208,10 @@ void LoadGeoAsset_Textures(s32 index)
                   (const char *)MK4_VA(char, 0x00ab43d8u),
                   g_texGot + g_texLost - g_texSeen, g_texGot, g_texLost);
       g_texSeen = g_texGot + g_texLost; }
+#endif
+#ifdef TARGET_AMIGA
+    if (g_mk4PlatformHooks != 0 && g_mk4PlatformHooks->after_geo_load != 0)
+        g_mk4PlatformHooks->after_geo_load(blk);
 #endif
     Helper_GeoLoadPost();
 }

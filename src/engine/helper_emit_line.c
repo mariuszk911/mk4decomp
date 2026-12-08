@@ -102,7 +102,7 @@ void Helper_EmitLine(int param_1)
     short *scr = (short *)&g_triStripRingA;
     const short *m = (const short *)&g_mat3x3_007af990;      /* nine s16, +2 */
     int i = param_1;
-    int z, inv, t;
+    int z, inv;
     unsigned acc;
 
     g_vtxValid = 1;
@@ -144,10 +144,29 @@ void Helper_EmitLine(int param_1)
     if (z > 1)
         inv = 0x2000000 / z;               /* orig: cdq / idiv esi (signed) */
 
-    t = (int)((unsigned)inv * (unsigned)outX[i]) >> 0x10;
-    scr[i * 2]     = (short)((int)((unsigned)t * 0x1999au) >> 0x10) + 0x140;
-    t = (int)((unsigned)inv * (unsigned)outY[i]) >> 0x10;
-    scr[i * 2 + 1] = (short)((int)((unsigned)t * 0x1e000u) >> 0x10) + 0xf0;
+    {
+        int px = (int)((unsigned)inv * (unsigned)outX[i]);
+        int py = (int)((unsigned)inv * (unsigned)outY[i]);
+        int tx = px >> 0x10;
+        int ty = py >> 0x10;
+        short ix = (short)(((int)((unsigned)tx * 0x1999au) >> 0x10) + 0x140);
+        short iy = (short)(((int)((unsigned)ty * 0x1e000u) >> 0x10) + 0xf0);
+
+        scr[i * 2]     = ix;
+        scr[i * 2 + 1] = iy;
+#ifdef MK4_ARENA
+        {
+            extern void MK4_VideoSubRingSet(int slot, short ix, short iy, int x4, int y4);
+            int x4 = (tx >= -1024 && tx <= 1024)
+                     ? (((int)((unsigned)(px >> 12) * 0x1999au) >> 16) + (0x140 << 4))
+                     : ((int)ix << 4);
+            int y4 = (ty >= -1024 && ty <= 1024)
+                     ? (((int)((unsigned)(py >> 12) * 0x1e00u) >> 12) + (0xf0 << 4))
+                     : ((int)iy << 4);
+            MK4_VideoSubRingSet(i, ix, iy, x4, y4);
+        }
+#endif
+    }
 }
 #else
 __declspec(naked) void Helper_EmitLine(void) {

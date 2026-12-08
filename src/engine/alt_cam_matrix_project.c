@@ -235,7 +235,7 @@ void AltCamMatrixProject(int *param_1, int param_2)
         *(unsigned int *)&g_mat3x3_007af994 = g_dispatchSave1555;
         *(unsigned int *)&g_mat3x3_007af998 = g_dispatchSave1556;
         *(unsigned int *)&g_mat3x3_007af99c = g_dispatchSave1557;
-        *(unsigned short *)&g_mat3x3_007af9a0 = (unsigned short)g_dispatchSave1558;
+        g_mat3x3_007af9a0 = *MK4_VA(short, 0xab4d68u);   /* m[8] of the s16 matrix at 0xab4d58 */
         Mat3x3VecMul6Bit(param_1, vec);
     } else {
         vec[0] = param_1[0];
@@ -246,7 +246,7 @@ void AltCamMatrixProject(int *param_1, int param_2)
     *(unsigned int *)&g_mat3x3_007af994 = g_dispatchSave1530;
     *(unsigned int *)&g_mat3x3_007af998 = g_dispatchSave1531;
     *(unsigned int *)&g_mat3x3_007af99c = g_dispatchSave1532;
-    *(unsigned short *)&g_mat3x3_007af9a0 = (unsigned short)g_dispatchSave1533;
+    g_mat3x3_007af9a0 = *MK4_VA(short, 0xab4888u);   /* m[8] of the s16 matrix at 0xab4878 */
     vec[1] = -(int)g_dispatchSave1569;
     Mat3x3VecMul6Bit(vec, vec);
 

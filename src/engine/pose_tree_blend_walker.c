@@ -62,11 +62,12 @@ void QuadInterpolator(void);
 #define g_sincosScratch   (*(unsigned int *)MK4_VA(unsigned int, 0x541fa0u))
 #define g_blendWeight     (*(unsigned int *)MK4_VA(unsigned int, 0x4d5318u))
 #define g_xformLoopCtr    (*(unsigned int *)MK4_VA(unsigned int, 0x53a1acu))
-#define g_dispatchSave6   (*(unsigned int *)MK4_VA(unsigned int, 0x4ffe74u))
-#define g_savedNode       (*(unsigned int *)MK4_VA(unsigned int, 0x4ffe78u))
-#define g_mul10Var        (*(unsigned int *)MK4_VA(unsigned int, 0x4ffe7cu))
-#define g_eventQueueIdx   (*(unsigned int *)MK4_VA(unsigned int, 0x541e70u))
-#define g_eventQueueEnd   (*(unsigned int *)MK4_VA(unsigned int, 0x541e74u))
+/* VAs as the x86 at 0x49d680 uses them (config/extras_map.yaml names). */
+#define g_dispatchSave6   (*(unsigned int *)MK4_VA(unsigned int, 0x541f94u))
+#define g_savedNode       (*(unsigned int *)MK4_VA(unsigned int, 0x541f98u))
+#define g_mul10Var        (*(unsigned int *)MK4_VA(unsigned int, 0x541f9cu))   /* g_mul10TransformVar */
+#define g_eventQueueIdx   (*(unsigned int *)MK4_VA(unsigned int, 0x542058u))
+#define g_eventQueueEnd   (*(unsigned int *)MK4_VA(unsigned int, 0x542054u))
 
 #define MSTACK_AT(i)      (*(unsigned int *)MK4_PTR((i) * 4u))
 #define W(i)              (*(unsigned int *)MK4_PTR((unsigned int)(i) * 4u))
@@ -158,7 +159,7 @@ void Mul10HeavyTransform(void)
         *(unsigned int *)MK4_PTR(pnt * 4u + 8u) = g_walkCallback;
         /* layout after three passes: [s0 s1 s2 c0 c1 c2] */
     }
-    g_xformLoopCtr = 0;
+    g_xformLoopCtr = 0xffffffffu;   /* the x86 counts esi 2 -> -1 over the passes */
 
     top = g_matrixStackTop;
     out = MSTACK_AT(top);                                 /* the OUT matrix */
@@ -180,9 +181,8 @@ void Mul10HeavyTransform(void)
      *   [ c1c2-s0s1s2   c1s2+s0s1c2   -c0s1 ]
      *   [ -c0s2         c0c2           s0   ]
      *   [ s0c1s2+s1c2   s1s2-s0c1c2    c0c1 ]
-     * The scratch globals 0x54206c/70/74/78 are transient between the
-     * products in the original; only the outputs and the restored cursors
-     * are contractual. */
+     * The scratch globals 0x54206c/70/74/78 end with the values the x86
+     * leaves in them (twin_audit compares them). */
     {
         int s0 = VS(-1), s1 = VS(0), s2 = VS(1);
         int c0 = VC(-1), c1 = VC(0), c2 = VC(1);
@@ -205,13 +205,22 @@ void Mul10HeavyTransform(void)
         out++;
         W(out) = (unsigned int)s0;
         out++;
-        W(out) = (unsigned int)(Mul10Tail(s0c1, s2) + Mul10Tail(s1, c2));
-        out++;
-        W(out) = (unsigned int)(Mul10Tail(s1, s2) - Mul10Tail(s0c1, c2));
-        out++;
-        W(out) = (unsigned int)Mul10Tail(c0, c1);
+        {
+            int o6 = Mul10Tail(s0c1, s2) + Mul10Tail(s1, c2);
+            int o7 = Mul10Tail(s1, s2) - Mul10Tail(s0c1, c2);
+
+            W(out) = (unsigned int)o6;
+            out++;
+            W(out) = (unsigned int)o7;
+            out++;
+            W(out) = (unsigned int)Mul10Tail(c0, c1);
+            /* What the x86 leaves in its product scratch cells. */
+            g_eventQueueCur = (unsigned int)Mul10Tail(s1, s2);
+            g_lit16_542074  = (unsigned int)o7;
+            g_chainAccumCur = (unsigned int)o6;
+        }
         g_currentNodeIdx = out;
-        g_walkCallback = (unsigned int)Mul10Tail(s0c1, c2);
+        g_walkCallback = (unsigned int)Mul10Tail(c1, c0);
     }
 
     top = g_matrixStackTop;

@@ -204,7 +204,7 @@ void WeightedSumClampHelper(void)
     iVar2 = iVar2 + g_dispatchSave1320 * iVar1;
   }
   g_walkCallback = g_phaseCounter * g_dispatchSave1320 + iVar2 + g_audioRestoreSlot3 * g_dispatchSave1322;
-  if (0x3cf < g_walkCallback) {
+  if ((int)g_walkCallback > 0x3cf) {  /* signed, as the x86 jle */
     g_walkCallback = 0x3cf;
   }
   AudioVolumeRescale();

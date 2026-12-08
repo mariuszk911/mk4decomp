@@ -1,6 +1,305 @@
 /**
  * Auto-extracted from misc_matchesQQ.c during reorganization.
  */
+/**
+ * ECM_DecodeFrame_Huffman (0x004b1270): mode 1 of an ECM "EDL" block.
+ *
+ * The format is deflate with its own block headers. LSB-first bits over the
+ * payload after the 12-byte EDL header:
+ *
+ *   repeat {
+ *     1 bit  type: 0 = stored, 1 = Huffman
+ *     stored:  15 bits n, then n literal bytes of 8 bits each
+ *     Huffman: two code-length lists, the literal/length tree (looked up
+ *              10 bits at a time) and then the distance tree (8 bits):
+ *                9 bits  symbol count (0 = keep the previous tree)
+ *                per symbol: 1 bit, 1 = 4 bits of new code length,
+ *                            0 = same length as the previous symbol
+ *              (the "previous length" carries across trees and blocks),
+ *              then deflate symbols until 256: < 256 literal, > 256 a
+ *              length (deflate's base table minus 3) and a distance
+ *              (deflate's table minus 1)
+ *     1 bit  last: 1 = done, 0 = another block
+ *   }
+ *
+ * Codes are canonical (length, then symbol order) and stored bit-reversed.
+ * Lookup tables match the original: a primary table of 1 << bits u16
+ * entries (symbol << 7 | length), and for longer codes a pointer entry
+ * (offset << 7 | extra bits << 4) into a second-level table after it.
+ * The original keeps the tables in its stack frame, so a count of 0 reuses
+ * the tree the previous call built; they live in static storage here.
+ *
+ * Unlike the original this twin never writes past offset_b bytes of output
+ * or reads past the EDL block (a damaged stream cannot overrun).
+ */
+#ifdef NON_MATCHING
+#include "engine/ecm.h"
+#include <string.h>
+
+typedef struct ecm_bits {
+    const u8 *p;
+    const u8 *end;
+    u32 buf;            /* LSB-first */
+    int n;              /* valid bits in buf */
+    int past;           /* zero bytes fed after the end */
+} ecm_bits;
+
+typedef struct ecm_tree {
+    int bits;           /* primary lookup width: 8 or 10 */
+    u16 table[1024 + 512];
+} ecm_tree;
+
+static ecm_tree s_dist = { 8, { 0 } };
+static ecm_tree s_lit = { 10, { 0 } };
+
+static const u8 k_lenBase[29] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28,
+    32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 255
+};
+static const u8 k_lenExtra[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
+};
+static const u16 k_distBase[30] = {
+    0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192,
+    256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288,
+    16384, 24576
+};
+static const u8 k_distExtra[30] = {
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
+};
+
+static void bits_need(ecm_bits *b, int k)
+{
+    while (b->n < k) {
+        u32 byte = 0;
+
+        if (b->p < b->end)
+            byte = *b->p++;
+        else
+            b->past++;
+        b->buf |= byte << b->n;
+        b->n += 8;
+    }
+}
+
+static u32 bits_get(ecm_bits *b, int k)
+{
+    u32 v;
+
+    if (k == 0)
+        return 0;
+    bits_need(b, k);
+    v = b->buf & ((1u << k) - 1u);
+    b->buf >>= k;
+    b->n -= k;
+    return v;
+}
+
+/* Read one tree's code lengths and build its lookup table. Returns 0, or
+ * -9 when a code is longer than the table can address (the original's
+ * error). */
+static int tree_read(ecm_bits *b, ecm_tree *t, u32 *prevLen)
+{
+    u8 len[512];
+    u16 sorted[512];
+    u16 rev[512];
+    u8 maxLen[1024];
+    int count[16];
+    int n, i, k, total, L, size, off;
+    u32 code;
+
+    n = (int)bits_get(b, 9);
+    if (n == 0)
+        return 0;                       /* keep the previous tree */
+
+    memset(count, 0, sizeof(count));
+    for (i = 0; i < n; i++) {
+        if (bits_get(b, 1))
+            *prevLen = bits_get(b, 4);
+        len[i] = (u8)*prevLen;
+        count[*prevLen]++;
+    }
+
+    /* canonical order: by length, then by symbol */
+    total = 0;
+    for (L = 1; L <= 15; L++)
+        for (i = 0; i < n; i++)
+            if (len[i] == L)
+                sorted[total++] = (u16)i;
+
+    /* canonical codes, stored bit-reversed for the LSB-first reader */
+    code = 0;
+    L = total ? len[sorted[0]] : 0;
+    for (k = 0; k < total; k++) {
+        u32 c, r;
+        int j;
+
+        while (len[sorted[k]] != L) {
+            code <<= 1;
+            L++;
+        }
+        for (c = code, r = 0, j = 0; j < L; j++, c >>= 1)
+            r = (r << 1) | (c & 1u);
+        rev[k] = (u16)r;
+        code++;
+    }
+
+    size = 1 << t->bits;
+    memset(maxLen, 0, (unsigned)size);
+    for (k = 0; k < total; k++) {
+        int sym = sorted[k];
+
+        L = len[sym];
+        if (L <= t->bits) {
+            int j;
+
+            for (j = rev[k]; j < size; j += 1 << L)
+                t->table[j] = (u16)(sym << 7 | L);
+        } else {
+            int slot = rev[k] & (size - 1);
+
+            if (maxLen[slot] < L)
+                maxLen[slot] = (u8)L;
+        }
+    }
+
+    /* second-level tables, one per primary slot that long codes share */
+    off = 0;
+    for (i = 0; i < size; i++) {
+        int ext;
+
+        if (maxLen[i] == 0)
+            continue;
+        ext = maxLen[i] - t->bits;
+        if (ext > 7)
+            return -9;
+        t->table[i] = (u16)(off << 7 | ext << 4);
+        off += 1 << ext;
+    }
+    if (off > 0x1ff)
+        return -9;
+    for (k = 0; k < total; k++) {
+        int sym = sorted[k];
+        u16 e;
+        u16 *sub;
+        int j, ext;
+
+        L = len[sym];
+        if (L <= t->bits)
+            continue;
+        e = t->table[rev[k] & (size - 1)];
+        ext = (e >> 4) & 7;
+        sub = t->table + size + (e >> 7);
+        for (j = rev[k] >> t->bits; j < (1 << ext); j += 1 << (L - t->bits))
+            sub[j] = (u16)(sym << 7 | L);
+    }
+    return 0;
+}
+
+static int tree_decode(ecm_bits *b, const ecm_tree *t)
+{
+    u32 peek;
+    u16 e;
+
+    bits_need(b, 15);
+    peek = b->buf;
+    e = t->table[peek & ((1u << t->bits) - 1u)];
+    if ((e & 0xf) == 0) {
+        int ext = (e >> 4) & 7;
+
+        e = t->table[(1 << t->bits) + (e >> 7)
+                     + ((peek >> t->bits) & ((1u << ext) - 1u))];
+    }
+    if ((e & 0xf) == 0)
+        return -1;                      /* no such code: a damaged stream */
+    b->buf >>= e & 0xf;
+    b->n -= e & 0xf;
+    return e >> 7;
+}
+
+void ECM_DecodeFrame_Huffman(ecm_state *state)
+{
+    u8 *out = (u8 *)state->dst;
+    u8 *outEnd = out + state->offset_b;
+    const u8 *src = state->buffer + 12;
+    /* offset_a is the whole EDL block, its 12-byte header included */
+    u32 srcLen = state->offset_a > 12 ? (u32)state->offset_a - 12u : 0u;
+    u32 prevLen = 0;
+    ecm_bits b;
+
+    /* The original decodes in place when the input sits inside the output:
+     * it first moves the stream to the end of the output buffer. */
+    if (src + srcLen - 1 >= out && src + srcLen - 1 <= outEnd - 1) {
+        u8 *moved = outEnd - srcLen;
+
+        memmove(moved, src, srcLen);
+        src = moved;
+    }
+    b.p = src;
+    b.end = src + srcLen;
+    b.buf = 0;
+    b.n = 0;
+    b.past = 0;
+
+    do {
+        if (bits_get(&b, 1) == 0) {
+            u32 n = bits_get(&b, 15);
+
+            while (n--) {
+                u8 v = (u8)bits_get(&b, 8);
+
+                if (out < outEnd)
+                    *out++ = v;
+            }
+        } else {
+            if (tree_read(&b, &s_lit, &prevLen) != 0 ||
+                tree_read(&b, &s_dist, &prevLen) != 0) {
+                state->status = -9;
+                return;
+            }
+            while (b.past < 8) {
+                int sym = tree_decode(&b, &s_lit);
+
+                if (sym < 0) {
+                    state->status = -9;
+                    return;
+                }
+                if (sym < 0x100) {
+                    if (out < outEnd)
+                        *out++ = (u8)sym;
+                } else if (sym == 0x100) {
+                    break;
+                } else {
+                    int li = sym - 0x101, di;
+                    u32 length, dist;
+                    const u8 *from;
+
+                    if (li >= 29)
+                        li = 28;
+                    length = k_lenBase[li] + bits_get(&b, k_lenExtra[li]) + 3;
+                    di = tree_decode(&b, &s_dist);
+                    if (di < 0) {
+                        state->status = -9;
+                        return;
+                    }
+                    if (di >= 30)
+                        di = 29;
+                    dist = k_distBase[di] + bits_get(&b, k_distExtra[di]);
+                    from = out - dist - 1;
+                    if (from < (const u8 *)state->dst)
+                        from = (const u8 *)state->dst;
+                    while (length-- && out < outEnd)
+                        *out++ = *from++;
+                }
+            }
+        }
+    } while (bits_get(&b, 1) == 0 && b.past < 8);
+}
+
+#else /* matching build */
+
 #include "engine/scenegraph.h"
 #include "game/tick.h"
 
@@ -879,4 +1178,4 @@ __declspec(naked) void ECM_DecodeFrame_Huffman(void)
         ret
     }
 }
-
+#endif /* NON_MATCHING */

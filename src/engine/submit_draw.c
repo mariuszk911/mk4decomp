@@ -85,7 +85,7 @@ void Helper_DrawCursor(short *pe)
     edx = eax;
     g_clipMaxScratch = eax;
     g_clipMinScratch = edx;
-    cl = ((unsigned char *)esi)[0x1a];
+    cl = (unsigned char)((unsigned short *)esi)[0xd];   /* low byte of the u16 flags at +0x1a */
     if (!(cl & 0x20)) {                            /* vertex 1 (+6) */
         ecx = esi[3];
         if (ecx < eax) { edx = ecx; g_clipMinScratch = edx; }
@@ -104,7 +104,7 @@ void Helper_DrawCursor(short *pe)
     edx = eax;
     g_clipMaxScratch = eax;
     g_clipMinScratch = edx;
-    cl = ((unsigned char *)esi)[0x1a];
+    cl = (unsigned char)((unsigned short *)esi)[0xd];   /* low byte of the u16 flags at +0x1a */
     if (!(cl & 0x20)) {                            /* vertex 1 (+4) */
         ecx = esi[2];
         if (ecx < eax) { edx = ecx; g_clipMinScratch = edx; }
@@ -114,9 +114,19 @@ void Helper_DrawCursor(short *pe)
     if (ecx < edx) { edx = ecx; g_clipMinScratch = edx; }
     ecx = esi[4];
     if (ecx > eax) { eax = ecx; g_clipMaxScratch = eax; }
+#ifdef MK4_ARENA
+    {
+        extern int g_mk4ClipPadX;
+        int pad = g_mk4ClipPadX;
+        if (eax < -pad)        return;
+        if (edx > 0x280 + pad) return;                  /* 640 + pad */
+        if (edx < -100 - pad) { if (eax > 0x2e4 + pad) return; }
+    }
+#else
     if (eax < 0)        return;
     if (edx > 0x280)    return;                     /* 640 */
     if (edx < -100) { if (eax > 0x2e4) return; }    /* 740 */
+#endif
 
     /* ---- enqueue: copy 7 dwords into the queue slot, patch sort key ---- */
 #ifdef TARGET_SDL
@@ -134,6 +144,12 @@ void Helper_DrawCursor(short *pe)
     dst = (unsigned char *)&g_drawQueue + qsize * 0x1c;
     for (i = 0; i < 7; i++)
         ((unsigned int *)dst)[i] = ((unsigned int *)esi)[i];
+#ifdef MK4_ARENA
+    {
+        extern void MK4_VideoSubQueueCapture(unsigned int qidx, const short *pe);
+        MK4_VideoSubQueueCapture(qsize, esi);
+    }
+#endif
     {
         unsigned int key = *(unsigned short *)(dst + 0x12);
         *(unsigned short *)(dst + 0x12) = ((unsigned short *)&g_zSortKeyLUT)[key];

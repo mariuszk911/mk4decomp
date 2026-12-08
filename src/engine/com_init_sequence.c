@@ -25,6 +25,9 @@
  * The mov [g_state] AND mov [g_lock]=0 happen unconditionally; if
  * state was set, an external IAT call clears state first.
  */
+#ifndef _WIN32
+#include "types.h"   /* neutralizes __stdcall for gcc */
+#endif
 
 extern void (__stdcall *g_iat_InvalidateRect)(int, int, int);
 

@@ -32,7 +32,7 @@ import struct
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 0x00400000
-ARENA = ROOT / 'build' / 'arena.bin'
+ARENA = ROOT / 'build' / 'data' / 'arena.bin'
 CC = 'i686-w64-mingw32-gcc'
 OBJCOPY = 'i686-w64-mingw32-objcopy'
 CODE = 0x70000000
@@ -82,6 +82,45 @@ unsigned long long __umoddi3(unsigned long long a, unsigned long long b) {
 '''
 
 
+# Defines of the ports only. The co-exec build compiles the PC branch, where
+# they are never set, so code under them is not part of the twin under test.
+_PORT_IF = re.compile(
+    r'#\s*if(?:def\s+(?:TARGET_AMIGA|TARGET_SDL|MK4_HAVE_GLES)\s*$|'
+    r'\s+defined\s*\(\s*(?:TARGET_AMIGA|TARGET_SDL|MK4_HAVE_GLES)\s*\)'
+    r'(?:\s*\|\|\s*defined\s*\(\s*(?:TARGET_AMIGA|TARGET_SDL|MK4_HAVE_GLES)\s*\))*\s*$)')
+
+
+def _drop_port_blocks(body):
+    """Return body without the lines inside port-only #if blocks (an #else
+    branch of such a block is kept). Used for the global-name scan: the
+    compiler drops those blocks itself, but a raw regex would see port
+    globals such as g_mk4Raster and refuse the twin."""
+    out, stack = [], []        # stack: True = port block, still skipping
+    for line in body.split('\n'):
+        t = line.strip()
+        if t.startswith('#if'):
+            stack.append(bool(_PORT_IF.match(t)) or None)
+            if stack[-1] is None:
+                stack[-1] = 'other'
+                if not any(f is True for f in stack[:-1]):
+                    out.append(line)
+            continue
+        if stack and t.startswith('#el'):
+            if stack[-1] is True and t.startswith('#else'):
+                stack[-1] = False
+            elif stack[-1] == 'other' and not any(f is True for f in stack[:-1]):
+                out.append(line)
+            continue
+        if stack and t.startswith('#endif'):
+            f = stack.pop()
+            if f == 'other' and not any(x is True for x in stack):
+                out.append(line)
+            continue
+        if not any(f is True for f in stack):
+            out.append(line)
+    return '\n'.join(out)
+
+
 def build_twin_blob(name, body, gl_va, name_to_va, fn_self_va=None, width16=None,
                     fptypes=None, next_fn_va=None):
     """Compile twin -> .text, relocated so external calls target the
@@ -90,7 +129,7 @@ def build_twin_blob(name, body, gl_va, name_to_va, fn_self_va=None, width16=None
     fn_self_va is given, the blob is based so the function lands at its own
     original VA (self-references match the original's stored pointers).
     Returns (blob, entry_offset, load_base, err)."""
-    globs = sorted(set(re.findall(r'\bg_\w+', body)))
+    globs = sorted(set(re.findall(r'\bg_\w+', _drop_port_blocks(body))))
     if any(g not in gl_va for g in globs):
         return None, None, None, 'unmapped global'
 

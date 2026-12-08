@@ -25,7 +25,7 @@ extern void PushCallPopScaledJmpIndirect(void);
 #define g_currentNodeIdx  (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
 #define g_groupHead       (*(unsigned int *)MK4_VA(unsigned int, 0x54205cu))
 #define g_framePauseFlag  (*(unsigned int *)MK4_VA(unsigned int, 0x541e6cu))
-#define g_dirtyBits8c     (*(unsigned char *)MK4_VA(unsigned char, 0x54208cu))
+#define g_dirtyBits8c     ((unsigned char)*MK4_VA(unsigned int, 0x54208cu))   /* low byte of the u32 */
 
 void TripleStateSwapCall(void)
 {

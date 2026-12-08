@@ -27,6 +27,9 @@ extern void ScaledZeroFour(void);
 extern void ScaledInit_GuardedDirtyXformFromTable_g_scaledInit(void);
 extern void func_004602b0_pp(void);
 extern void MstackPopScaledChainPlusThunks(void);
+#ifdef NON_MATCHING
+#include "portable/code_va.h"
+#endif
 void GuardedDoubleCallSetJmp(void) {
     unsigned int top;
     ScaledZeroFour();
@@ -41,6 +44,11 @@ void GuardedDoubleCallSetJmp(void) {
     g_walkCallback = (void (*)(void))0x0c;
     top++;
     g_matrixStackTop = top;
+#ifdef NON_MATCHING
+    /* the stack slot holds a code VA: 0x4602b0 is Install3StateDualArmQuad */
+    *(unsigned int *)MK4_PTR((top * 4)) = MK4_CODE_VA(Install3StateDualArmQuad);
+#else
     *(unsigned int *)MK4_PTR((top * 4)) = (unsigned int)&func_004602b0_pp;
+#endif
     MstackPopScaledChainPlusThunks();
 }

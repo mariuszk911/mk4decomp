@@ -56,6 +56,20 @@ static SDL_Scancode vk_to_scancode(int vk)
     }
 }
 
+/* SDL scancode -> Win32 virtual key: the inverse of vk_to_scancode, so a
+ * key-down event names the same key Input_GetAsyncKey polls. 0 = unbound. */
+int MK4_NativeScancodeToVk(int scancode)
+{
+    int vk;
+
+    if (scancode == SDL_SCANCODE_UNKNOWN)
+        return 0;
+    for (vk = 1; vk < 256; vk++)
+        if ((int)vk_to_scancode(vk) == scancode)
+            return vk;
+    return 0;
+}
+
 int g_mk4FakePressVk;
 int g_mk4FakePressLeft;
 

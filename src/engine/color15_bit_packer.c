@@ -182,10 +182,13 @@ void Color15BitPacker(int r, int g, int b)
     if (b > 0xff) b = 0xff;
 
     packed = ((((unsigned)(r >> 3) & 0x1fu) << 5) | ((unsigned)(g >> 3) & 0x1fu)) << 5;
-    packed |= *MK4_VA(unsigned int, 0x7af9f0u) & 0x801fu;
+    /* The colour is a WORD (the light scales follow at +2): read it as one,
+     * and take its low byte by value, not by address, so the twin is right
+     * on a big-endian host too. */
+    packed |= *MK4_VA(unsigned short, 0x7af9f0u) & 0x801fu;
     *MK4_VA(unsigned short, 0x7af9f0u) = (unsigned short)packed;
 
-    lo = *MK4_VA(unsigned char, 0x7af9f0u);
+    lo = (unsigned char)*MK4_VA(unsigned short, 0x7af9f0u);
     *MK4_VA(unsigned short, 0x7af9f0u) = (unsigned short)
         (packed ^ (((unsigned)(b >> 3) ^ lo) & 0x1fu));
 }

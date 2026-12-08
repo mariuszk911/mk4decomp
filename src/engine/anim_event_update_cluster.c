@@ -57,7 +57,7 @@ extern void BootMod6487eClampAndChainMul10(void);
 #define g_framePauseFlag  (*(unsigned int *)MK4_VA(unsigned int, 0x541e6cu))
 #define g_matrixStackTop  (*(unsigned int *)MK4_VA(unsigned int, 0x4d57acu))
 #define g_stateBits8c     (*(unsigned int *)MK4_VA(unsigned int, 0x54208cu))
-#define g_dualBitGateByte (*(unsigned char *)MK4_VA(unsigned char, 0x53a7b0u))
+#define g_dualBitGateByte ((unsigned char)*MK4_VA(unsigned int, 0x53a7b0u))   /* low byte of the u32 */
 #define g_gameMode3800    (*(unsigned int *)MK4_VA(unsigned int, 0x543800u))
 
 void DirtyDoubleDeref(void)

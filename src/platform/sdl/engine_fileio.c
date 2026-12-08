@@ -14,11 +14,13 @@
  * treats a zero handle as failure.
  *
  * Paths: the game asks for "filesys.dat" relative to the working directory it
- * had in 1998. MK4_GAME_DIR overrides where that is; it defaults to "game",
- * which is where this repo keeps the disc contents. The lookup also retries
+ * had in 1998. Here that is the folder the executable is in (`make
+ * native-full` links the disc files from game/ there); MK4_GAME_DIR overrides
+ * it. The lookup also retries
  * the upper- and lower-case spellings, since the original ran on a
  * case-insensitive filesystem and the shipped names are not consistent.
  */
+#define _GNU_SOURCE   /* Dl_info / dladdr on glibc */
 #include <stdio.h>
 #include "portable/mem_model.h"
 #include <stdlib.h>
@@ -27,13 +29,16 @@
 #include <SDL2/SDL.h>
 
 #define MK4_MAX_FILES 16
+#define FSYS_STDIO_BUFFER (32u << 10) /* stdio buffer of filesys.dat */
 
 static FILE *g_files[MK4_MAX_FILES];
+
+extern const char *MK4_SdlDataDir(void);
 
 static const char *game_dir(void)
 {
     const char *d = getenv("MK4_GAME_DIR");
-    return (d && *d) ? d : "game";
+    return (d && *d) ? d : MK4_SdlDataDir();
 }
 
 /* "C:\SOURCE\MK4\...\FOO.GEO" or "filesys.dat" -> the basename the port can
@@ -51,7 +56,7 @@ static const char *basename_of(const char *path)
 
 static FILE *open_case_insensitive(const char *name, const char *mode)
 {
-    char buf[512];
+    char buf[1100];
     FILE *f;
     size_t i, n;
 
@@ -76,13 +81,30 @@ __attribute__((weak)) int Helper_FOpen(const char *path, const char *mode)
     FILE *f;
     int i;
 
+    const char *name;
+
+    (void)mode;
     if (path == NULL)
         return 0;
-    f = open_case_insensitive(basename_of(path), (mode && *mode) ? mode : "rb");
+    /* See the Amiga adapter: the twin's hardcoded path/mode VAs are not
+     * reliable in this image. The archive is the only caller. */
+    name = basename_of(path);
+    if (*name == 0)
+        name = "filesys.dat";
+    {
+        const char *m = "rb";
+
+        if (mode != NULL && (mode[0] == 'r' || mode[0] == 'w' || mode[0] == 'a') &&
+            (mode[1] == 0 || mode[1] == 'b' || mode[1] == '+'))
+            m = mode;
+        f = open_case_insensitive(name, m);
+    }
     if (f == NULL) {
-        SDL_Log("Helper_FOpen: cannot open '%s' under %s", path, game_dir());
+        SDL_Log("Helper_FOpen: cannot open '%s' under %s", name, game_dir());
         return 0;
     }
+    /* Same buffer as the Amiga adapter (file_amiga.c). */
+    setvbuf(f, NULL, _IOFBF, FSYS_STDIO_BUFFER);
     for (i = 1; i < MK4_MAX_FILES; i++) {
         if (g_files[i] == NULL) {
             g_files[i] = f;
@@ -142,22 +164,43 @@ void MK4_NativeTraceOpen(const char *path)
  * preceding exported symbol, so a fault inside a static or inlined helper
  * is attributed to whatever came before it. This prints what actually
  * faulted, every time.
+ *
+ * Linux i386 (the SDL build): pc comes from EIP, the word at ESP is printed
+ * as the likely return address (the clue when a call jumped to garbage), and
+ * a "fault-bt" backtrace follows.
  */
 #include <signal.h>
 #include <dlfcn.h>
+#if defined(__linux__) && defined(__i386__)
+#include <ucontext.h>
+#include <execinfo.h>
+#endif
 
 static void mk4_fault(int sig, siginfo_t *si, void *uctx)
 {
     Dl_info info;
     void *pc = NULL;
-#if defined(__aarch64__)
+#if defined(__aarch64__) && defined(__APPLE__)
     ucontext_t *uc = (ucontext_t *)uctx;
     if (uc && uc->uc_mcontext) pc = (void *)uc->uc_mcontext->__ss.__pc;
+#elif defined(__linux__) && defined(__i386__)
+    ucontext_t *uc = (ucontext_t *)uctx;
+    if (uc) pc = (void *)uc->uc_mcontext.gregs[REG_EIP];
 #endif
     SDL_Log("FAULT sig=%d at %p  pc=%p", sig, si ? si->si_addr : NULL, pc);
     if (pc && dladdr(pc, &info) && info.dli_sname)
         SDL_Log("  in %s + 0x%lx", info.dli_sname,
                 (unsigned long)((char *)pc - (char *)info.dli_saddr));
+#if defined(__linux__) && defined(__i386__)
+    /* read after pc is logged: a corrupt ESP faults here, not before it.
+     * A jump to a bad address leaves the caller's return address on top of
+     * the stack, the clue when pc itself is garbage. */
+    if (uc) SDL_Log("  [esp] return address %p",
+                    *(void **)uc->uc_mcontext.gregs[REG_ESP]);
+    { void *bt[16]; int n = backtrace(bt, 16);
+      SDL_Log("  fault-bt follows");
+      backtrace_symbols_fd(bt, n, 2); }   /* no malloc in the handler */
+#endif
     /* the stub histogram is the frontier work-list; a crash is exactly when
      * it is wanted, and _exit skips the atexit that would print it */
     { extern void MK4_StubTraceReportNow(void); MK4_StubTraceReportNow(); }
@@ -169,6 +212,10 @@ void MK4_NativeInstallFaultHandler(void)
     struct sigaction sa;
 
     if (!SDL_getenv("MK4_CRASH_TRACE")) return;
+#if defined(__linux__) && defined(__i386__)
+    /* the first backtrace() loads libgcc_s; do that here, not in the handler */
+    { void *bt[1]; (void)backtrace(bt, 1); }
+#endif
     SDL_memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = mk4_fault;
     sa.sa_flags = SA_SIGINFO;

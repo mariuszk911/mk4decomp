@@ -427,7 +427,7 @@ ECM = Eurocom Custom Movie. Used for the 16 character bios
 typedef struct ecm_state {     /* 32 bytes */
     void *dst;         /* +0x00 destination buffer */
     u8   *buffer;      /* +0x04 source bitstream */
-    s32   offset_a;    /* +0x08 copied from buffer[4..7] */
+    s32   offset_a;    /* +0x08 EDL block length incl. header (buffer[4..7]) */
     s32   offset_b;    /* +0x0c decoded byte count (buffer[8..11]) */
     s32   mode;        /* +0x10 0=raw, 1=huffman, else=skip */
     u32   _14;         /* +0x14 zero-init scratch */
@@ -462,27 +462,28 @@ ECM_Open
 The 4-slot DSound buffer ring is treated as classic **streaming PCM**:
 write to the next slot just before the playback cursor catches up.
 
-### Video codec - the unresolved part
+### Video codec
 
-Each per-frame has a 12-byte sub-header (`"EDL"` magic + mode + size +
-extra), followed by `frame_size` bytes:
+One `"EDL"` block per group (not per frame) follows the 11028 bytes of
+ADPCM audio. Its 12-byte header is magic + mode + block length
+(including the header) + decoded length (always 360516).
 
 | Mode | Decoder                       | Notes                                  |
 |------|-------------------------------|----------------------------------------|
-| 0    | `ECM_DecodeFrame_Raw`         | `memmove(dst, src+12, frame_size)`     |
-| 1    | `ECM_DecodeFrame_Huffman`     | ~2400 bytes of carefully reversed asm |
+| 0    | `ECM_DecodeFrame_Raw`         | `memmove(dst, src+12, size)`           |
+| 1    | `ECM_DecodeFrame_Huffman`     | Huffman, ~2400 bytes asm; all shipped groups use it |
 
-Mode 1 is a textbook Huffman/entropy decoder:
-- Reads a bitstream from the encoded data.
-- Builds a 16-symbol frequency table on the stack (32 bytes).
-- Sorts symbols by frequency, builds a prefix-code table.
-- Decodes `frame_size` bytes one symbol at a time.
+The decoded payload is an `"MPC\x03"` block: a 256-colour RGB555
+palette, 15 frames of 80×60 u16 block codes and a 13500-entry 4x4
+codebook. `EcmFrameDecode` (0x4bec30) expands it into a 320×240 8-bit
+frame, then dithers the solid blocks. Full layout, block-code rules and
+the dither pass: [architecture.md](architecture.md), "ECM cinematic
+format".
 
-Full bit-by-bit spec is left for a future round. For practical
-porting, **replacing the ECM playback with a modern video container
-(.webm / .mp4) is far simpler than re-implementing the codec** -
-re-encoding the 16 cinematics from frame captures is a one-time job;
-preserving the codec is recurring maintenance.
+Mode 1 is a deflate variant (spec in architecture.md); the C twin in
+`src/engine/ecm_decode_frame_huffman.c` matches the original byte for
+byte (`make ecm-test`). The native player is
+`src/platform/common/engine_movie.c`.
 
 
 ## GEO loader - meshes + textures
@@ -715,16 +716,15 @@ int FSYS_fopen_modded(const char *path, const char *mode) {
 Each `FSYS_*` API call site would need to be redirected to the
 `_modded` variant. Breaks byte match - flag as `#ifdef MOD_SUPPORT`.
 
-### Replace ECM playback with a modern video container
+### Play ECM natively (preferred over re-encoding)
 
-Hook `ECM_Open` / `ECM_PlayThread` / `ECM_Cleanup`. The function
-signatures stay; just substitute the body. For each `m_*.ecm`,
-provide a corresponding `m_*.webm` (re-encoded from frame captures)
-and call into ffmpeg/libavformat instead of the Huffman codec. The
-DirectSound buffer ring can be reused unchanged - feed it the
-decoded audio from the new container.
+An earlier version of this note recommended re-encoding the cinematics
+to WebM/MP4. Now that the codec is mapped, native playback is better:
 
-This is **the highest-ROI port task**: it eliminates the 2400-byte
-unresolved Huffman codec, lets you ship modern video with
-sharpening/anti-aliasing, and the game has no idea you've changed
-the format.
+- The original files stay the only input (no converted assets to ship).
+- Decoding is cheap: Huffman over ~175-250 KB per second, then 4x4
+  block copies; audio reuses `ESF_DecodeADPCM`.
+- Done in `src/platform/common/engine_movie.c`: a thread-free driver
+  (groups decoded where the original resumed its thread), the PCM
+  streamed through the DSound shim, frames shown through
+  `MK4_PalBlit555` or the GPU backend's `blit555`.

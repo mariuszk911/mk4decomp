@@ -384,7 +384,7 @@ static void seed_scene(int frame) {
 DRIVER_PPM = r'''
 /* ---------------- headless PPM driver (node) ---------------- */
 int main(int argc, char **argv) {
-    const char *img  = (argc > 1) ? argv[1] : "build/arena.bin";
+    const char *img  = (argc > 1) ? argv[1] : "build/data/arena.bin";
     const char *outp = (argc > 2) ? argv[2] : "build/wasm/frame.ppm";
     unsigned short *fb;
     FILE *o; int x, y, nz = 0;
@@ -433,7 +433,7 @@ static void tick(void) {
 
 int main(int argc, char **argv) {
     SDL_Window *win;
-    const char *img = (argc > 1) ? argv[1] : "build/arena.bin";
+    const char *img = (argc > 1) ? argv[1] : "build/data/arena.bin";
     if (!arena_init(img)) return 2;
     SCENE_INIT();
     SDL_Init(SDL_INIT_VIDEO);
@@ -456,7 +456,7 @@ DRIVER_NATIVE = r'''
 #include <SDL2/SDL.h>
 
 int main(int argc, char **argv) {
-    const char *img = (argc > 1) ? argv[1] : "build/arena.bin";
+    const char *img = (argc > 1) ? argv[1] : "build/data/arena.bin";
     SDL_Window *win; SDL_Renderer *ren; SDL_Texture *tex;
     int frame = 0, running = 1, scale = 3;
 

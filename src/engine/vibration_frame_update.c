@@ -145,6 +145,7 @@ extern void Transform9Words(void);
 /* --- MK4_ARENA: fixed-VA globals as arena aliases (alias_globals.py) --- */
 #ifdef MK4_ARENA
 #include "portable/mem_model.h"
+#include <string.h>
 #define g_active_00537e88 (*(unsigned int *)MK4_VA(unsigned int, 0x537e88u))
 #define g_active_0053a408 (*(unsigned int *)MK4_VA(unsigned int, 0x53a408u))
 #define g_armedReloadA (*(unsigned int *)MK4_VA(unsigned int, 0x541fa4u))
@@ -187,6 +188,19 @@ extern void Transform9Words(void);
 
 #ifdef NON_MATCHING
 #include "portable/mem_model.h"
+
+/* Store a double given its IEEE-754 bit pattern (high and low dwords).
+ * The original writes such constants as two dword immediates, low half
+ * first, which is only the right layout on little-endian; building the
+ * value from its bits stores it in the host's own order. */
+static void vfu_set_double(unsigned va, unsigned int hi, unsigned int lo)
+{
+    unsigned long long bits = ((unsigned long long)hi << 32) | lo;
+    double d;
+
+    memcpy(&d, &bits, sizeof d);
+    *MK4_VA(double, va) = d;
+}
 
 /* Portable twin, rewritten from the disassembly rather than patched: the lift
  * had the FPU block as a bare `__ftol()` with no argument, and every double
@@ -236,16 +250,12 @@ void VibrationFrameUpdate(int node)
          * relocate - the twin then multiplied by zero and only the clamped
          * cases showed it. */
         if (*k < *MK4_VA(double, 0x004d2a00u)) {
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6570u) = 0xcccccccdu;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6574u) = 0x3fecccccu;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6578u) = 0xd2f1a9fcu;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f657cu) = 0x3f90624du;
+            vfu_set_double(0x004f6570u, 0x3fecccccu, 0xcccccccdu);   /* k = 0.9 */
+            vfu_set_double(0x004f6578u, 0x3f90624du, 0xd2f1a9fcu);   /* step = 0.016 */
         }
         if (*k > *MK4_VA(double, 0x004d2a10u)) {
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6570u) = 0x9999999au;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6574u) = 0x3ff19999u;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f6578u) = 0xbc6a7efau;
-            *(unsigned int *)MK4_VA(unsigned int, 0x004f657cu) = 0xbf789374u;
+            vfu_set_double(0x004f6570u, 0x3ff19999u, 0x9999999au);   /* k = 1.1 */
+            vfu_set_double(0x004f6578u, 0xbf789374u, 0xbc6a7efau);   /* step = -0.006 */
         }
         g_walkCallback = (unsigned int)(int)((double)(int)g_walkCallback * *k);
     }

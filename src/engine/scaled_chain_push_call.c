@@ -161,16 +161,32 @@ extern unsigned int g_fightAxisPosY;
  *   g_eventQueueCurrent=eax; eax&=0xffff; push eax;
  *   g_eventQueueWorkType=eax; call TaggedSceneDispatch; pop esp; ret.
  */
+#ifdef NON_MATCHING
+/* The count-prefixed tag lists (0x4ef810..0x4ef997) are dwords to this
+ * reader but u16 cells in the big-endian arena (other code reads tags as
+ * words; config/amiga_be_fixups.yaml). Assembled from its two halves, a cell
+ * reads as the x86 dword on either byte order. */
+static unsigned int tag_list_dword(unsigned int va)
+{
+    const unsigned short *cell = (const unsigned short *)MK4_PTR(va);
+
+    return (unsigned int)cell[0] | ((unsigned int)cell[1] << 16);
+}
+#define TAG_LIST_DWORD(va) tag_list_dword(va)
+#else
+#define TAG_LIST_DWORD(va) (*(unsigned int *)MK4_PTR(va))
+#endif
+
 void ScaledChainPushCall(int arg0) {
     unsigned int packed = (unsigned int)(arg0 >> 2);
     unsigned int v;
     g_eventQueueTotal = packed;
-    g_walkCallback = (void (*)(void))*(unsigned int *)MK4_PTR((packed * 4));
+    g_walkCallback = (void (*)(void))TAG_LIST_DWORD(packed * 4);
     g_eventQueueTotal = packed + 1;
     StorePauseImulShr16();
     if (g_framePauseFlag != 0) return;
     g_eventQueueTotal = g_eventQueueTotal + (unsigned int)g_walkCallback;
-    v = *(unsigned int *)MK4_PTR((g_eventQueueTotal * 4));
+    v = TAG_LIST_DWORD(g_eventQueueTotal * 4);
     g_walkCallback = (void (*)(void))v;
     g_eventQueueCurrent = v;
     v &= 0xffff;

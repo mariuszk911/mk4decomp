@@ -46,3 +46,12 @@ __pycache__/
 compile_commands.json
 config/msvc50.env
 MKDA_E_140.png
+
+sdks/*
+.kilo/
+
+# Internal status, handoffs, plans, todos (local only, never published)
+/docs/internal/
+
+# Untracked Amiberry/debug harness scripts (never committed)
+/tools/amiga/dbg/

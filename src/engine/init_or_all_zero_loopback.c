@@ -26,19 +26,16 @@ extern unsigned int g_currentNodeIdx;
  */
 extern void NodeApplyTransform_A(void);
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void InitOrAllZeroLoopback(void)
+#include "portable/q12.h"
 
+/* Writes a 3x3 Q12 identity: nine s16 entries at the current node. The
+ * original stores them as u32 pairs, which lays out right only on
+ * little-endian; MK4_Q12_MAT3_DIAG writes the entries themselves. */
+void InitOrAllZeroLoopback(void)
 {
-  undefined4 *puVar1;
-  
-  puVar1 = (undefined4 *)MK4_PTR(((g_currentNodeIdx) * 4));
-  *puVar1 = 0x1000;
-  puVar1[1] = 0;
-  puVar1[2] = 0x1000;
-  puVar1[3] = 0;
-  *(undefined2 *)(puVar1 + 4) = 0x1000;
-  return;
+    short *m = (short *)MK4_PTR(g_currentNodeIdx * 4);
+
+    MK4_Q12_MAT3_DIAG(m, 0x1000);
 }
 #else
 __declspec(naked) void InitOrAllZeroLoopback(void) {

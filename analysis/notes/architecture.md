@@ -1395,28 +1395,39 @@ The ESF subsystem in MK4.EXE:
 
 ---
 
-## ECM cinematic format (Eurocom Custom Movie) - partially mapped
+## ECM cinematic format (Eurocom Custom Movie) - container and video codec mapped
 
 ECM = Eurocom Custom Movie. Used for the 16 character bios (`B_*.ECM`),
 15 endings (`E_*.ECM`), and 4 large cinematics (`m_intro.ecm`,
 `m_midway.ecm`, `m_euro.ecm`, `m_komerc.ecm`).
 
-### File layout (mapped)
+Verified 2026-12-06 by running the original `ECM_DecodeFrame_Huffman`
+(0x4b1270) under unicorn on real groups and rendering the decoded
+frames. The layout checks hold for all 1113 groups of the 35 files.
+
+### Summary
+
+| Property | Value |
+|---|---|
+| Video | 320x240, 8-bit indexed, RGB555 palette, 15 fps |
+| Video coding | 4x4 vector quantization, per-group codebook + palette |
+| Entropy layer | Eurocom Huffman (`"EDL"` mode 1) over the whole video payload of a group |
+| Audio | IMA ADPCM, 22050 Hz mono 16-bit, decoded by `ESF_DecodeADPCM` |
+| Group | 1 second: 15 video frames + 22050 audio samples |
+
+It is not MPEG and has no relation to any standard codec.
+
+### File layout
 
 ```
 0x0000   ┌──────────────────────────────────┐
          │ Header (3608 bytes / 0xe18)      │
          │   magic[4]    = "ECM\x02"        │
-         │   frame_count : uint32           │
-         │   group_offs[]: 900 × int32      │  ← byte-size of each group
-         │                  (one per ~15 frames)
+         │   frame_count : u32 (LE)         │
+         │   group_size[]: 900 × s32 (LE)   │  byte size of each group,
+         │                                  │  0 after the last one
 0x0e18   ├──────────────────────────────────┤
-         │ Frame data, sequential groups,   │
-         │ each starting with "SEC\0"       │  ← group magic = 0x00434553
-         │   (= 0x00434553 LE)              │
-         │                                   │
-         │ Each group encodes 15 frames      │
-         │ with interleaved video + audio    │
+         │ Groups, back to back             │  count = ceil(frame_count / 15)
          └──────────────────────────────────┘
 ```
 
@@ -1425,6 +1436,102 @@ Sample frame counts:
 - `E_FUJIN.ECM` (13.5 MB): 840 frames
 - `B_FUJIN.ECM` (3.2 MB): 225 frames
 - `M_MIDWAY.ECM` (1.8 MB): 152 frames
+
+### Group layout
+
+```
++0          "SEC\0" (0x00434553 LE)
++4          IMA ADPCM audio, 11028 bytes in every group
+            -> 44100 bytes = 1 s of 22050 Hz mono 16-bit PCM
++11032      EDL block (rest of the group):
+              +0  "EDL"
+              +3  u8  bit 7 = flag, bits 0-6 = mode (always 1 in the shipped files)
+              +4  u32 EDL block length, including this 12-byte header
+                      (the group ends exactly at its end)
+              +8  u32 decoded length (always 360516 = 0x58044)
+              +12 compressed payload
+```
+
+There is **one** EDL block per group, holding all 15 frames. It is not
+one sub-header per frame.
+
+| Mode | Decoder | Logic |
+|---|---|---|
+| 0 | `ECM_DecodeFrame_Raw` | `memmove(dst, src+12, size)` (handles overlap) |
+| 1 | `ECM_DecodeFrame_Huffman` | Huffman decoder, ~2400 bytes asm, 0x2434-byte stack frame |
+
+Mode 1 is deflate with its own block headers (LSB-first bits):
+
+```
+repeat {
+  1 bit  type: 0 stored (15-bit length, then that many 8-bit bytes),
+               1 Huffman
+  Huffman: literal/length tree (looked up 10 bits at a time), then the
+           distance tree (8 bits); each:
+             9 bits  symbol count (0 = keep the previous tree)
+             per symbol: 1 bit, 1 = 4 bits of new code length,
+                         0 = same length as the previous symbol
+             (the previous length carries across trees and blocks)
+           then deflate symbols until 256: < 256 literal, > 256 length
+           (deflate's base table minus 3) + distance (deflate's table
+           minus 1), with deflate's extra bits
+  1 bit  last: 1 done, 0 another block
+}
+```
+
+Codes are canonical (length, then symbol) and stored bit-reversed. The
+tables live in .rdata at 0x4f49b0 (length base), 0x4f49d0 (length extra),
+0x4f49f0 (distance base, u16) and 0x4f4a30 (distance extra). The C twin
+(`src/engine/ecm_decode_frame_huffman.c`) matches the original byte for
+byte on 105 groups run under unicorn and decodes all 1113 groups of the 35
+files (`make ecm-test`). No shipped group uses "keep the previous tree".
+It is the only costly step: ~175-250 KB of input per second of video.
+
+### Decoded payload: "MPC" (360516 bytes)
+
+```
++0x00000   "MPC" + a version byte (2 or 3; only "MPC" is checked)
++0x00004   palette: 256 × u16 RGB555 (0RRRRRGG GGGBBBBB, LE)
++0x00204   15 frames × 9600 bytes: 80×60 u16 block codes per frame,
+           row-major (frame f at 0x204 + 9600*f)
++0x23484   codebook: 13500 × 16 bytes, a 4x4 block of palette
+           indices each, row-major
+```
+
+Per block code `v` (u16):
+
+| `v` | Meaning |
+|---|---|
+| `< 13500` (0x34bc) | copy codebook entry `v` (4 rows of 4 bytes) |
+| `>= 65000` (0xfde8) | solid 4x4 block of palette index `v - 65000` |
+| otherwise | error, decode returns -2 |
+
+Palette and codebook are shared by the 15 frames of a group and change
+per group. 0x204 + 15×9600 + 13500×16 = 360516, which matches the EDL
+decoded length.
+
+### `EcmFrameDecode` (0x4bec30) - MPC to pixels
+
+```
+int EcmFrameDecode(u8 *mpc, int frameInGroup, u8 **outPixels, u16 **outPalette)
+```
+
+- Returns -1 on a NULL argument, -2 on a bad magic or block code, 0 on success.
+- `*outPixels` = the 320×240 8-bit buffer `g_dispatchSave1601`
+  (stride 320); `*outPalette` = `mpc + 4`.
+- For `frameInGroup == 0` only, it builds two tables for the group:
+  - a 256×256 "similar colour" byte table (`g_dispatchSave1597`):
+    1 when the squared distance of the two palette colours, each
+    5-bit channel expanded to 8 bits, is ≤ 1000;
+  - a 47-entry table of random neighbour offsets
+    (`g_dispatchSave1599`): `(rand()%5 - 2) + (rand()%5 - 2) * 320`.
+- Expands the 80×60 blocks into the pixel buffer.
+- Dither pass on the inner blocks (block rows 1-58, columns 1-78): in a
+  solid block, each pixel takes the colour of a pseudo-random neighbour
+  (offset table, cyclic index `g_dispatchSave1706` mod 47) when that
+  colour is "similar" to the block colour. This softens flat areas.
+  It uses `Crt_rand`, so the output is not frame-deterministic across
+  runs unless the CRT seed is.
 
 ### Playback model
 
@@ -1435,13 +1542,25 @@ ECM_Open(filename, dsound_iface, ?, frame_skip)
   ├── fread 3608 bytes header @ g_ecmHeader, validate magic
   ├── allocate DirectSound secondary buffer:
   │     supported rates: 11025 / 22050 / 44100 Hz
-  │     16-bit PCM, mono
-  ├── fseek past skipped groups (sum group_offs[0..frame_skip/15])
+  │     16-bit PCM, mono; 0x2b110 bytes = 4 s ring
+  ├── fseek past skipped groups (sum group_size[0..frame_skip/15])
   ├── CreateThread(ECM_PlayThread)
-  │     thread streams groups, decodes audio + video,
-  │     fills DSound buffer + drives video frame output
   └── return frame_count
+
+ECM_PlayThread (per group): read group, ADPCM -> DSound slot,
+    EDL decode -> MPC in g_ecmAudioSlots[group & 3] (stride 0x5ab5c),
+    SuspendThread
+
+EcmStreamTickAdvance(outPalette, outPixels) (per displayed frame):
+    ResumeThread at each group boundary, wait (≤3 s) for the thread,
+    EcmFrameDecode(slot[group & 3], frame % 15, ...),
+    Sleep to the 15 fps deadline, DSound SetCurrentPosition
+    (frame * 2940) % 0x2b110 + Play, returns frame+1 (negated when late)
 ```
+
+Naming caution: `g_ecmFrameSizeDiv8` is the displayed-frame counter and
+`g_ecmFrameTotal` the current group index (`frame / 15`); the names
+predate this mapping.
 
 `ECM_Cleanup` reverses: signals thread, terminates after 3-sec timeout,
 releases DSound buffer (vtable[8] = IUnknown::Release), zeros the
@@ -1452,86 +1571,40 @@ header buffer, fcloses the file.
 | Function | VA | Role |
 |---|---|---|
 | `ECM_Open` | `0x004b06f0` | Open file, parse header, start playback thread |
-| `ECM_Cleanup` | `0x004b0cb0` | Stop thread, release DirectSound, close file |
-| `ECM_PlayThread` | `0x004b0a50` | Background streaming + decoding worker |
-
-### Per-group structure (DECODED)
-
-Each group (after the 4-byte `"SEC\0"` magic) contains the audio +
-video data for 15 frames packed contiguously:
-
-```
-Offset 0    : "SEC\0" magic (4 bytes)
-Offset 4    : Audio - IMA ADPCM payload
-              encoded ~11025 bytes → decoded 0xac44 = 44100 bytes
-              (= 1 second of 22050 Hz mono 16-bit PCM)
-              Decoded by ESF_DecodeADPCM (same as ESF audio).
-After audio : Video frames (15 of them, packed back-to-back)
-              Each frame begins with a 12-byte sub-header:
-                +0  3 bytes "EDL" magic
-                +3  1 byte: bit 7 = flag, bits 0-6 = compression mode
-                +4  uint32 frame_size (decoded byte count)
-                +8  uint32 extra (palette/offset?)
-                +12 frame_size bytes of compressed/raw data
-```
-
-The video portion is dispatched by mode:
-
-| Mode | Decoder | Logic |
-|---|---|---|
-| 0 | `ECM_DecodeFrame_Raw` | trivial `memmove(dst, src+12, frame_size)` (handles overlap) |
-| 1 | `ECM_DecodeFrame_Huffman` | variable-length entropy decode (~2400 bytes of code) |
-
-Mode 1 is a **classic Huffman/entropy decoder**:
-- Reads a bit stream from the encoded data
-- Builds a 16-symbol frequency table on the stack (32 bytes)
-- Sorts symbols by frequency, builds a prefix-code table
-- Decodes `frame_size` bytes one symbol at a time
-
-Full bit-by-bit specification of the Huffman decoder is left for a
-future round (~2400 bytes of carefully reversed asm). For PRACTICAL
-porting purposes, replacing the ECM playback subsystem with a modern
-video container (`.webm` / `.mp4`) is **far** simpler than re-
-implementing the codec - re-encoding the cinematics by capture is a
-one-time job; preserving the codec implementation is recurring
-maintenance.
-
-### Audio sync mechanism (mapped)
-
-Each group provides exactly 1 second of decoded audio (44100 bytes =
-22050 samples at 16-bit mono). The video portion has 15 frames per
-group → **15 fps for video, audio sample-perfect at 22050 Hz**.
-
-The DirectSound buffer is treated as a 4-slot ring (`slot = (frame_idx
-+ 1) & 3`). The thread Locks the next slot, decodes audio into it,
-Unlocks, and the buffer plays continuously - classic "streaming PCM"
-pattern. On `DSERR_BUFFERLOST` (0x88780096), the thread Restore+Stop+
-re-Lock+zero-fill+Unlock sequence recovers the buffer.
-
-### Functions identified
-
-| Function | VA | Role |
-|---|---|---|
-| `ECM_Open` | `0x004b06f0` | Open file, parse header, start playback thread |
 | `ECM_Cleanup` | `0x004b0cb0` | Stop thread, release DSound, close file |
 | `ECM_PlayThread` | `0x004b0a50` | Background streaming + decoding worker |
-| `ECM_DecodeFrame` | `0x004b1c90` | Setup state, dispatch decode |
+| `EcmStreamTickAdvance` | `0x004b0db0` | Per-frame driver: sync, decode, pacing |
+| `ECM_DecodeFrame` | `0x004b1c90` | Setup EDL state, dispatch decode |
 | `ECM_DecodeFrameDispatch` | `0x004b1bf0` | Parse header, dispatch by mode |
 | `ECM_ParseFrameHeader` | `0x004b1c30` | "EDL" magic + mode + sizes |
 | `ECM_DecodeFrame_Raw` | `0x004b1220` | mode 0: memmove |
-| `ECM_DecodeFrame_Huffman` | `0x004b1270` | mode 1: Huffman entropy decoder |
+| `ECM_DecodeFrame_Huffman` | `0x004b1270` | mode 1: Huffman decoder |
+| `EcmFrameDecode` | `0x004bec30` | MPC: VQ blocks + dither -> 320×240 8-bit |
+
+### Porting notes
+
+- Native player: `src/platform/common/engine_movie.c` (SDL and Amiga).
+  It implements `SceneFrameStepWithInputs`, `ECM_Open`, `ECM_Cleanup`,
+  `EcmStreamTickAdvance`, `EcmFrameDecode` and the hi-res
+  `SmoothShiftBlit` path without the thread: the groups the thread
+  would decode are decoded where the driver resumed it (three ahead),
+  the PCM goes through the DSound shim, and frames are shown through
+  `MK4_PalBlit555` (software) or the raster backend's `blit555` (GLES).
+- The movie table at 0x4f78c8 has 39 entries of { name, first frame,
+  last frame, next entry }: 0 intro, 1 Midway, 2 Eurocom, 3-18 bios,
+  19-34 and 36-38 endings (31/32 chain to 36/37), 35 commercial.
+- Re-encoding to MPEG or WebM would ship converted assets (against the
+  fork's asset policy) and cost more CPU to decode than ECM itself.
+- Endian: header, group sizes, EDL fields, palette and block codes are
+  LE u16/u32; read them with byte assembly on big-endian hosts.
 
 ### What's still TBD
 
-- **Bit-by-bit Huffman decoder spec** for mode 1 (~2400 bytes asm).
-  Doable but tedious - would yield byte-perfect frame reproduction.
-- **Per-frame video format** - the decoded data layout (size, color
-  format, palette ref via the `extra` field). Probably 8-bit
-  paletted. The output buffer at offset 0xac44 within a 0x16ad7-byte
-  slot suggests video frames are also written into the same big
-  staging area as audio.
-- **15 fps timing** - confirmed conceptually but the exact frame
-  pacing in the playback loop has subtle Sleep/sync logic.
+- **Frame display path** - `SceneFrameStepWithInputs` locks the back
+  buffer per renderer (`AnimNodeKindDispatch`, 0x4b40d0) and
+  `SmoothShiftBlit` writes the frame: 320×240 as is in the full-screen
+  software modes, pixel-doubled on the even lines of 640×480 (odd lines
+  black) in the others. The port uses the 640×480 form.
 
 ---
 
@@ -1985,9 +2058,8 @@ doesn't reveal further architectural surprises.
   and large (1.1 MB), with hashes `0x2da2df95` / `0x2da3df95` differing
   by one char. Probably a base/data pair outside the standard
   `c:\source\mk4\` prefix.
-- **Bit-by-bit Huffman decoder spec** for ECM mode 1 (~2400 bytes asm).
-  For porting, replacing ECM with a modern video container is far
-  cheaper than implementing the codec. See [install.md](install.md).
+- ~~**Bit-by-bit Huffman decoder spec** for ECM mode 1~~ - **DONE**
+  (deflate variant; C twin verified). See "ECM cinematic format" above.
 - ~~**Per-primitive draw routines**~~ - **DONE**. 12 distinct
   functions call `SubmitDrawEntry` (producers); 10 distinct functions
   are dispatched by `FlushDrawQueue` (consumers / SW rasterizers).

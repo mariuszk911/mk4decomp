@@ -118,10 +118,25 @@ extern unsigned int g_fightAxisPosY;
 extern unsigned int g_byteTab_004f3d80;
 extern unsigned int g_audioMixerKnob;
 extern unsigned int g_audioMixerKnob2;
+#ifndef NON_MATCHING
 extern void GuardedSetupCallTailJmp(void);
 extern void Helper_Sprintf(void);
 extern void MStackPush2ChainLLInsert(void);
+#endif
 
+#ifdef NON_MATCHING
+#include "game/char_select_lines.h"
+
+/* 0x4a8970. Rebuilds the five lines of the 1-on-1 select screen (table at
+ * 0x4f3d80); lines 3 and 4 show each player's prompt. */
+void CharSelect_1v1(void)
+{
+    static const unsigned int p1[3] = { 0x4f447cu, 0x4f4460u, 0x4f444cu };
+    static const unsigned int p2[3] = { 0x4f44c4u, 0x4f44a8u, 0x4f4494u };
+
+    CharSelectRebuildPlayers(0x4f3d80u, 5, p1, p2);
+}
+#else
 __declspec(naked) void CharSelect_1v1(void)
 {
     __asm
@@ -211,3 +226,4 @@ __declspec(naked) void CharSelect_1v1(void)
         ret
     }
 }
+#endif

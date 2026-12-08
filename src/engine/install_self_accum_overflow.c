@@ -122,6 +122,59 @@ extern void GuardedClampStoreJmp(void);
 
 extern void FiveCallGuardSetTail(void);
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+#include "portable/code_va.h"
+
+extern void GuardedClampStoreJmp(void);
+extern void MStackPushZeroCallPop_PendingMatch(void);
+
+/* 0x428b20. A wait that steps an accumulator: 0x542088 += 0x542084 each
+ * frame until it passes 1.0 (0x10000), then the dispatcher takes over. The
+ * first call seeds it through GuardedClampStoreJmp. Every frame hands the
+ * value (0x54206c) and 0x542080 (0x542070) to the step routine, runs the
+ * optional per-step callback whose code VA is in 0x542058, re-installs
+ * itself as the per-frame callback and pauses. */
+#define AO_NODE(off)  MK4_NODE_AT(unsigned int, *MK4_VA(unsigned int, 0x542060u), (off))
+#define AO_ACC        (*MK4_VA(unsigned int, 0x542088u))
+#define AO_STEP       (*MK4_VA(unsigned int, 0x542084u))
+#define AO_PAUSED     (*MK4_VA(unsigned int, 0x541e6cu) != 0)
+
+void InstallSelfAccumOverflow(void)
+{
+    unsigned int resumed = AO_NODE(0x84);
+    unsigned int callback;
+
+    AO_NODE(0x84) = 0;
+    if (resumed != 0) {
+        AO_ACC += AO_STEP;
+        if ((int)AO_ACC > 0x10000) {
+            StackPopDispatchTagged();
+            return;
+        }
+    } else {
+        GuardedClampStoreJmp();
+        if (AO_PAUSED)
+            return;
+    }
+
+    *MK4_VA(unsigned int, 0x54206cu) = AO_ACC;
+    *MK4_VA(unsigned int, 0x542070u) = *MK4_VA(unsigned int, 0x542080u);
+    MStackPushZeroCallPop_PendingMatch();
+    if (AO_PAUSED)
+        return;
+    callback = *MK4_VA(unsigned int, 0x542058u);
+    if (callback != 0)
+        ((void (*)(void))MK4_ResolveCode(callback))();
+    if (AO_PAUSED)
+        return;
+
+    AO_NODE(0x08) = MK4_CODE_VA(InstallSelfAccumOverflow);
+    AO_NODE(0x84) = 1;
+    *MK4_VA(unsigned int, 0x54204cu) = 1;
+    *MK4_VA(unsigned int, 0x541e6cu) = 1;
+}
+#else
 __declspec(naked) void InstallSelfAccumOverflow(void) {
     __asm {
         mov     eax, dword ptr [g_baseSel]
@@ -174,3 +227,4 @@ __declspec(naked) void InstallSelfAccumOverflow(void) {
         ret
     }
 }
+#endif

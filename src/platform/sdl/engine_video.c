@@ -25,6 +25,11 @@
 #include "portable/arena.h"
 #include "portable/mem_model.h"
 
+#ifdef MK4_HAVE_GLES
+#include "platform/raster_backend.h"
+#include "../shared/gles/mk4_gles.h"
+#endif
+
 #include <SDL2/SDL.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,6 +117,14 @@ static int env_int(const char *name, int dflt)
 void Renderer5_BeginFrame_SW_FS_Hi(int flag, int *base, int *pitch, int *unused)
 {
     (void)flag;
+#ifdef MK4_HAVE_GLES
+    /* A GPU backend owns the clear and the texture sync. It still reports the
+     * arena framebuffer so SetViewport (and any SW code) sees the geometry. */
+    if (g_mk4Raster && g_mk4Raster->begin_frame) {
+        g_mk4Raster->begin_frame(base, pitch, unused);
+        return;
+    }
+#endif
     /* On Windows this LOCKS a DirectDraw back buffer, which the flip leaves
      * undefined - so the engine redraws the whole frame every time and never
      * clears. Here the framebuffer persists, so successive frames accumulate:
@@ -277,9 +290,14 @@ void MK4_NativeVideoInit(void)
          * stage their own content and the rect one in particular reads this
          * page directly, so replacing its bright placeholder with menu.tga -
          * which is 69% black - would just darken a test picture. */
-        FILE *tf = (getenv("MK4_SCENE") || getenv("MK4_TEX_SOLID")
-                    || getenv("MK4_TEX_ROWS")) ? NULL
-                                       : fopen("build/assets/menu.tga", "rb");
+        extern const char *MK4_SdlDataDir(void);
+        char menu_path[1100];
+        FILE *tf;
+
+        snprintf(menu_path, sizeof menu_path, "%sassets/menu.tga",
+                 MK4_SdlDataDir());
+        tf = (getenv("MK4_SCENE") || getenv("MK4_TEX_SOLID")
+              || getenv("MK4_TEX_ROWS")) ? NULL : fopen(menu_path, "rb");
         int loaded = 0;
 
         if (tf) {
@@ -334,7 +352,7 @@ void MK4_NativeVideoInit(void)
                     : fill ? fill
                            : (unsigned short)((((k >> 4) & 0x1f) << 10) |
                                               ((k & 0x1f) << 5) | 0x10);
-            SDL_Log("native video: no build/assets/menu.tga - placeholder page");
+            SDL_Log("native video: no %s - placeholder page", menu_path);
         }
     }
 
@@ -347,6 +365,20 @@ void MK4_NativeVideoInit(void)
                        "game's own range is 2..0x62)", g); } }
     SDL_Log("native video: mode=%d %dx%d, fb@VA 0x%x, tables seeded "
             "(sin/div3/zsort/shading)", mode, s_w, s_h, MK4_FB_VA);
+
+#ifdef MK4_HAVE_GLES
+    /* Option B: the shared GLES2 backend draws the sorted draw queue. Install
+     * it only after the texture page and the palette/shading LUT are seeded -
+     * the backend uploads both on init. Failure leaves the SW path in place. */
+    { extern int MK4_PalGLActive(void);
+      const char *r = getenv("MK4_RENDERER");
+      if (MK4_PalGLActive() && r && (!strcmp(r, "gles") || !strcmp(r, "gl"))) {
+          if (MK4_GLES_Install(s_w, s_h, 0))
+              SDL_Log("native video: GLES2 backend installed");
+          else
+              SDL_Log("native video: GLES2 unavailable, staying on software");
+      } }
+#endif
 }
 
 /* --- a scene source, while the game logic that fills the queue is unconverted
@@ -577,6 +609,14 @@ void Helper_RendererPostInit(int gamma)
 /* --- present ------------------------------------------------------------- */
 void MK4_NativeVideoPresent(void)
 {
+#ifdef MK4_HAVE_GLES
+    /* GPU frames were drawn in submit_entry; present() is the backend's
+     * end-of-frame hook, and the actual swap is MK4_PalFramePresent. */
+    if (g_mk4Raster && g_mk4Raster->present) {
+        g_mk4Raster->present();
+        return;
+    }
+#endif
     MK4_PalBlit555((const unsigned short *)MK4_VA(unsigned short, MK4_FB_VA),
                    s_w, s_h);
 }
@@ -584,11 +624,53 @@ void MK4_NativeVideoPresent(void)
 /* Headless check: MK4_DUMP_PPM=path writes the last framebuffer as RGB-555.
  * Lets `make native-frame-check` assert the frame actually drew something
  * without needing a display. */
+/* Screenshot source for the software path: the engine framebuffer as the
+ * window shows it (RGB-555 widened by bit replication, like SDL's own
+ * conversion). rgb24 must hold 3 * w * h bytes. */
+int MK4_NativeVideoGrab(unsigned char *rgb24, int cap, int *w, int *h)
+{
+    const unsigned short *fb = (const unsigned short *)MK4_VA(unsigned short, MK4_FB_VA);
+    int i;
+
+    if (!rgb24 || cap < s_w * s_h * 3)
+        return 0;
+    for (i = 0; i < s_w * s_h; i++) {
+        unsigned r = (fb[i] >> 10) & 0x1f, g = (fb[i] >> 5) & 0x1f, b = fb[i] & 0x1f;
+        rgb24[i * 3 + 0] = (unsigned char)((r << 3) | (r >> 2));
+        rgb24[i * 3 + 1] = (unsigned char)((g << 3) | (g >> 2));
+        rgb24[i * 3 + 2] = (unsigned char)((b << 3) | (b >> 2));
+    }
+    *w = s_w;
+    *h = s_h;
+    return 1;
+}
+
 void MK4_NativeVideoDump(const char *path)
 {
     const unsigned short *fb = (const unsigned short *)MK4_VA(unsigned short, MK4_FB_VA);
-    FILE *f = fopen(path, "wb");
+    FILE *f;
     int x, y, nz = 0;
+#ifdef MK4_HAVE_GLES
+    /* With the GPU backend the SW framebuffer is empty: dump what it drew
+     * (the frame completed before this call). */
+    if (g_mk4Raster) {
+        unsigned char *px = (unsigned char *)malloc((size_t)s_w * s_h * 4);
+        if (px && MK4_GLES_ReadFrame(px)) {
+            f = fopen(path, "wb");
+            if (f) {
+                fprintf(f, "P6\n%d %d\n255\n", s_w, s_h);
+                for (x = 0; x < s_w * s_h; x++)
+                    fwrite(px + x * 4, 1, 3, f);
+                fclose(f);
+                SDL_Log("native video: wrote %s (GLES frame)", path);
+            }
+            free(px);
+            return;
+        }
+        free(px);
+    }
+#endif
+    f = fopen(path, "wb");
     if (!f) return;
     fprintf(f, "P6\n%d %d\n255\n", s_w, s_h);
     for (y = 0; y < s_h; y++)

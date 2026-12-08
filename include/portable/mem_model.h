@@ -172,4 +172,23 @@ extern void *MK4_ResolveCode(unsigned va);
 #define MK4_ResolveCode(va) ((void *)(unsigned long)(va))
 #endif
 
+#ifdef NON_MATCHING
+/* The low half of a 32-bit variable, the way the original's 16-bit
+ * `mov ax, [x]` / `mov [x], ax` reach it on little-endian x86. Reading or
+ * writing a u16 at the variable's address is only right on little-endian;
+ * these work on the whole u32, so they are right on any byte order. A write
+ * keeps the high half, as the original's word store does. */
+static inline unsigned short MK4_Lo16(unsigned int va)
+{
+    return (unsigned short)*MK4_VA(unsigned int, va);
+}
+
+static inline void MK4_SetLo16(unsigned int va, unsigned short v)
+{
+    unsigned int *p = MK4_VA(unsigned int, va);
+
+    *p = (*p & 0xffff0000u) | v;
+}
+#endif /* NON_MATCHING */
+
 #endif /* MK4_PORTABLE_MEM_MODEL_H */

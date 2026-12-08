@@ -117,6 +117,25 @@ extern void GuardedSetCallOrJmp(void);
 extern void StorePauseImulShr16(void);
 extern void Thunk_ScaledNeg1SetPause(void);
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+extern void GatedWordPushCall(void);
+
+/* 0x4531d0. Picks the idle animation: StorePauseImulShr16 turns the range
+ * 4 in 0x54206c into a random step, which is offset by 0x3b and handed to
+ * GatedWordPushCall. (The idle state machine that follows at 0x453200 is
+ * a separate entry, reached through its code VA.) */
+void IdleFsm4CaseDispatch(void)
+{
+    *MK4_VA(unsigned int, 0x54206cu) = 4;
+    StorePauseImulShr16();
+    if (*MK4_VA(unsigned int, 0x541e6cu) != 0)
+        return;
+    *MK4_VA(unsigned int, 0x54206cu) += 0x3b;
+    GatedWordPushCall();
+}
+#else
 __declspec(naked) void IdleFsm4CaseDispatch(void)
 {
     __asm {
@@ -298,3 +317,4 @@ __declspec(naked) void IdleFsm4CaseDispatch(void)
         _emit 0x00
     }
 }
+#endif

@@ -44,11 +44,11 @@ extern unsigned int g_viewportY;
 #define g_dispatchSave1349 (*(unsigned int *)MK4_VA(unsigned int, 0xf6d052u))
 #define g_dispatchSave1350 (*(unsigned int *)MK4_VA(unsigned int, 0xf6e050u))
 #define g_dispatchSave1356 (*(unsigned int *)MK4_VA(unsigned int, 0xf6e068u))
-#define g_dispatchSave1367 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f7cu))
+#define g_dispatchSave1367 (*(unsigned char *)MK4_VA(unsigned char, 0xf70f7cu))   /* shade bytes: */
 /* a BYTE at 0x00f70f7d - the original stores it with `mov byte ptr`, and the
  * dword spelling wrote over the three fields behind it. */
 #define g_dispatchSave1368 (*(unsigned char *)MK4_VA(unsigned char, 0xf70f7du))
-#define g_dispatchSave1369 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f7eu))
+#define g_dispatchSave1369 (*(unsigned char *)MK4_VA(unsigned char, 0xf70f7eu))   /* byte stores */
 #define g_dispatchSave1371 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f88u))
 #define g_dispatchSave1372 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f8cu))
 #define g_dispatchSave1373 (*(unsigned int *)MK4_VA(unsigned int, 0xf70f90u))
@@ -87,6 +87,9 @@ extern void TexturedTriRasterizeShaded(void);
 extern void TexturedTriRasterize(void);
 
 #ifdef NON_MATCHING
+#if defined(TARGET_AMIGA) || defined(MK4_HAVE_GLES)
+#include "platform/raster_backend.h"
+#endif
 /*
  * Portable C twin (path A). SW dispatcher. The mode-5 (software) path is
  * FPU-free; modes 1 (Glide+FPU) and 2 (PadEnum) and the non-5 SW variant
@@ -164,8 +167,11 @@ void FlushDrawQueue(void)
     }
     /* --- mode dispatch (Renderer_GetMode reads *0x4f4b3c) --- */
     if (Renderer_GetMode() == 1) goto done;             /* Glide+FPU path - stub */
-    if (Renderer_GetMode() == 2) goto done;             /* PadEnum path - stub */
+    if (Renderer_GetMode() == 2) goto done;             /* PadEnum/D3D path - stub */
     if (Renderer_GetMode() != 5) goto done;             /* L_ff9e other-SW - stub */
+    /* The GPU backend consumes this mode-5 queue via submit_entry. Mode 5 is
+     * deliberate: the game then emits SW-semantics flags, unlike mode 2's D3D
+     * records, which the portable decoder would misinterpret. */
     /* --- L_fc70: SW mode 5 per-primitive decode + dispatch --- */
     eax = g_drawQueueSize;
     if ((int)(eax - 1) < 0) goto done;
@@ -180,7 +186,7 @@ void FlushDrawQueue(void)
         g_dispatchSave1374 = rec[0xd];                                  /* v0 */
         color0 = *(unsigned short *)(rec + 0x14);
         g_dispatchSave1367 = (unsigned char)((div3[(color0 & 0x1f) + ((color0 >> 5) & 0x1f) + ((color0 >> 0xa) & 0x1f)] << 3) & 0xff);
-        if (!(rec[0x1a] & 0x10)) {
+        if (!(*(unsigned short *)(rec + 0x1a) & 0x10)) {    /* low byte of the u16 flags */
             *(unsigned short *)(rec + 0x16) = *(unsigned short *)(rec + 0x14);
             *(unsigned short *)(rec + 0x18) = *(unsigned short *)(rec + 0x16);
         }
@@ -229,6 +235,17 @@ void FlushDrawQueue(void)
                   SDL_Log("C14 all: zero=%u nonzero=%u | typ0460: zero=%u nonzero=%u"
                           "  shade=%x", c0, cn, t460_0, t460_n, g_dispatchSave1367); } }
 #endif
+#if defined(TARGET_AMIGA) || defined(MK4_HAVE_GLES)
+        /* A GPU backend (MiniGL/OGLES/GLES2) may consume this sorted entry.
+         * The SW path remains the default (g_mk4Raster == NULL). */
+        if (g_mk4Raster != 0 && g_mk4Raster->submit_entry != 0 &&
+            g_mk4Raster->submit_entry(rec)) {
+            if (--count == 0)
+                break;
+            sortidx--;
+            continue;
+        }
+#endif
         /* L_fe4f dispatch */
         g_dispatchSave1403 = typ & 0xf;
         if ((typ >> 5) & 1) {
@@ -252,8 +269,16 @@ void FlushDrawQueue(void)
             if (*(unsigned short *)(rec + 0x14) < 0x7fff) {
                 ScanlineTexBlitPaletted();
             } else {
+                /* Port dispatch: use the original's modes-3/4 (windowed /
+                 * fullscreen SW) table, not the mode-5 hires table. The
+                 * latter routes 0x80/0x100/0x180 all to interlaced, which
+                 * turns alpha effects (ice, indicators) into a checkerboard.
+                 * The modes-3/4 table is 0x80 additive, 0x100 interlaced,
+                 * 0x180 alpha - the Windows SW appearance. */
                 unsigned int m = typ & 0x180;
-                if (m == 0x80 || m == 0x100 || m == 0x180) ScanlineTexBlitInterlaced();
+                if (m == 0x80) ScanlineTexBlitAdditive();
+                else if (m == 0x100) ScanlineTexBlitInterlaced();
+                else if (m == 0x180) ScanlineTexBlitAlpha();
                 else if ((typ >> 6) & 1) BlitBlend16bpp();
                 else ScanlineTexBlit();
             }
@@ -293,8 +318,13 @@ void FlushDrawQueue(void)
                               slots[5], slots[11], slots[12], slots[15]); } } }
 #endif
             if (*(unsigned short *)(rec + 0x14) >= 0x7fff && !(typ & 0x10)) {
+                /* Port dispatch: modes-3/4 table (see the rect path above).
+                 * 0x180 maps to TexturedTriRasterizeAlpha in the original, but
+                 * that twin is asm-only; the portable build keeps the plain
+                 * path (the checkerboard effects in question are rects). */
                 unsigned int m = typ & 0x180;
-                if (m == 0x80 || m == 0x100 || m == 0x180) TexturedTriRasterizeDithered();
+                if (m == 0x80) TexturedTriRasterizeAlphaPal();
+                else if (m == 0x100) TexturedTriRasterizeDithered();
                 else TexturedTriRasterize();
             } else {
                 TexturedTriRasterizeShaded();

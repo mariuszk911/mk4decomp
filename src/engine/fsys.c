@@ -101,7 +101,14 @@ char *FSYS_NormalizePath(const char *path)
     dst[i] = 0;
 
     if (dst[1] != ':' || dst[2] != '\\')
+#ifdef TARGET_AMIGA
+        /* The decomp VA for this literal is specific to the reference image;
+         * use the twin's own copy so a different shipped image cannot turn
+         * the warning into garbage bytes. */
+        ShowErrorMessage(k_partial_filename);
+#else
         ShowErrorMessage((const char *)MK4_PTR(0x004f4aa4u));
+#endif
 
     return dst;
 }
@@ -249,11 +256,29 @@ int FSYS_fopen(const char *path, const char *mode)
     if (key != *(unsigned int *)(A + 0x007ab0e0u + (unsigned int)mid * 12u)) {
         char msg[0x400];
 
+#ifdef TARGET_AMIGA
+        Helper_Sprintf(msg, k_fopen_errfmt, path);
+#else
         Helper_Sprintf(msg, (const char *)MK4_PTR(0x004f4a90u), path);
+#endif
         ShowErrorMessage(msg);
     }
 
     *(unsigned int *)(A + 0x007ae0e0u + (unsigned int)mid * 4u) = 0;
+#ifdef TARGET_AMIGA
+    {
+        extern void MK4_BE_NoteOpen(int fh, const char *path);
+        extern void MK4_BE_NoteEntry(int fh, u32 offset, u32 size);
+        unsigned int fh = (unsigned int)mid + 1u;
+
+        /* Record the asset name/kind and its archive extent for the
+         * per-handle streaming converters (WP2.2b). */
+        MK4_BE_NoteOpen((int)fh, path);
+        MK4_BE_NoteEntry((int)fh,
+                         *(u32 *)(A + 0x007ab0d8u + fh * 12u),
+                         *(u32 *)(A + 0x007ab0dcu + fh * 12u));
+    }
+#endif
     return mid + 1;
 }
 #else
@@ -341,6 +366,15 @@ static const char k_fsys_init_err2[]    = "AppInit_PreInstall(2)";
 static const char k_fsys_init_err3[]    = "AppInit_PreInstall(3)";
 static const char k_fsys_rb[]           = "rb";
 
+#ifdef TARGET_AMIGA
+/* The reference image's literals at the VAs the asm build pushes spell these
+ * "FSYS_Init(n)"; keep the shared twin arrays untouched for the matching
+ * build and use the real text in the Amiga diagnostics. */
+static const char k_fsys_amiga_err1[] = "FSYS_Init(1)";
+static const char k_fsys_amiga_err2[] = "FSYS_Init(2)";
+static const char k_fsys_amiga_err3[] = "FSYS_Init(3)";
+#endif
+
 /*
  * Boot the asset archive: open filesys.dat, read its 12 KB header
  * into g_fsys_entries (with an 8-byte pre-skew the original code
@@ -358,6 +392,9 @@ static const char k_fsys_rb[]           = "rb";
 #include "portable/mem_model.h"
 extern int Helper_FOpen(const char *path, const char *mode);
 extern int Helper_FRead(void *buf, unsigned int size, unsigned int count, int fh);
+#ifdef TARGET_AMIGA
+extern void MK4_PalFatal(const char *msg);
+#endif
 
 /* Portable twin. Opens filesys.dat, reads its 12 KB directory in one go, then
  * counts the entries and validates that their keys ascend.
@@ -382,16 +419,39 @@ void AppInit_PreInstall(void)
     for (i = 0; i < 0x400u; i++)
         pos[i] = 0xffffffffu;
 
+#ifdef TARGET_AMIGA
+    /* Image-independent literals: the archive name/mode are fixed, so do not
+     * depend on where a particular MK4.EXE keeps its .rdata strings. */
+    fh = Helper_FOpen(k_fsys_archive_path, k_fsys_rb);
+#else
     fh = Helper_FOpen((const char *)MK4_PTR(0x004f4a84u),
                       (const char *)MK4_PTR(0x004d505cu));
+#endif
     *(unsigned int *)(A + 0x007af4e0u) = (unsigned int)fh;
     if (fh == 0) {
+#ifdef TARGET_AMIGA
+        /* Without the archive every later asset lookup fails; stop here
+         * instead of walking a zero directory. */
+        MK4_PalFatal(k_fsys_amiga_err1);
+#else
         ShowErrorMessage((const char *)MK4_PTR(0x004f4a74u));
+#endif
         fh = (int)*(unsigned int *)(A + 0x007af4e0u);
     }
 
     if (Helper_FRead(dir, 0x3000u, 1u, fh) != 1)
+#ifdef TARGET_AMIGA
+        MK4_PalFatal(k_fsys_amiga_err2);
+#else
         ShowErrorMessage((const char *)MK4_PTR(0x004f4a64u));
+#endif
+
+#ifdef TARGET_AMIGA
+    /* The 12 KB directory is LE on disk; convert it before the count/sort
+     * integrity walk and any FSYS_fopen search. */
+    { extern void MK4_BE_ArchiveDir(void *, unsigned);
+      MK4_BE_ArchiveDir(dir, 0x3000u); }
+#endif
 
     n = 0;
     *(unsigned int *)(A + 0x007af4e4u) = 0;
@@ -419,7 +479,13 @@ void AppInit_PreInstall(void)
                                                  + (unsigned int)(base - 1) * 12u);
 
             if (here <= root) {
+#ifdef TARGET_AMIGA
+                /* A malformed directory makes every binary search
+                 * unreliable; treat it as boot-fatal. */
+                MK4_PalFatal(k_fsys_amiga_err3);
+#else
                 ShowErrorMessage((const char *)MK4_PTR(0x004f4a54u));
+#endif
                 n = *(unsigned int *)(A + 0x007af4e4u);
             }
         }
@@ -574,6 +640,17 @@ int FSYS_fread(void *buf, u32 sz, u32 n, int fh)
     count = (unsigned int)Helper_FRead(buf, sz, count,
                                        (int)*(unsigned int *)(A + 0x007af4e0u));
     *(unsigned int *)(A + 0x007ae0dcu + (unsigned int)fh * 4u) = pos + count * sz;
+#ifdef TARGET_AMIGA
+    {
+        extern void MK4_BE_AfterRead(int fh, void *buf, u32 bytes,
+                                     u32 entry_offset, u32 pos);
+
+        /* `pos` is the pre-read position; the loader records pos + bytes and
+         * uses the entry extent for partial (ESF/animation) conversions. */
+        MK4_BE_AfterRead(fh, buf, count * sz,
+                         *(u32 *)(A + 0x007ab0d8u + (u32)fh * 12u), pos);
+    }
+#endif
     return (int)count;
 }
 #else

@@ -140,14 +140,18 @@ void QuadInterpolatorV2(void)
        + fixmul16(Mw(5), Vw(2)) + Aw(1);
     r2 = fixmul16(Mw(6), Vw(0)) + fixmul16(Mw(7), Vw(1))
        + fixmul16(Mw(8), Vw(2)) + Aw(2);
+    /* What the original leaves behind: it multiplies the last row out of
+     * order (M6, M8, then M7), so its last product M7*V1 stays in 0x54206c,
+     * the matrix cursor ends at M+7 and the vector cursor back at V. */
+    g_walkSlot6c = (unsigned int)fixmul16(Mw(7), Vw(1));
 #undef Mw
 #undef Vw
 #undef Aw
     g_slot70 = (unsigned int)r0;
     g_slot74 = (unsigned int)r1;
     g_slot78 = (unsigned int)r2;
-    g_xformEntityIdx = M + 9;
-    g_pendingNodeType = V + 1;           /* the original leaves V advanced */
+    g_xformEntityIdx = M + 7;
+    g_pendingNodeType = V;
     MK4_NODE_AT(unsigned int, dst, 0) = (unsigned int)r0;
     MK4_NODE_AT(unsigned int, dst, 4) = (unsigned int)r1;
     MK4_NODE_AT(unsigned int, dst, 8) = (unsigned int)r2;

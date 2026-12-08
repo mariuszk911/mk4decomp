@@ -121,9 +121,40 @@ extern unsigned int g_fightAxisPosY;
  */
 extern unsigned int g_byteTab_004f3940;
 extern unsigned int g_audioStateMachineVar2;
+#ifndef NON_MATCHING
 extern void GuardedSetupCallTailJmp(void);
 extern void MStackPush2ChainLLInsert(void);
+#endif
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+#include "game/char_select_lines.h"
+
+/* 0x4a5160. Rebuilds the seven lines of the CPU-battles select screen
+ * (table at 0x4f3940). Line 2 shows one of two labels by the toggle at
+ * 0x4f3928; lines 5 and 6 are parked off screen (y = 0x3e80000) by the
+ * controller's mode (+0x30): line 5 is hidden in modes 1 and 2, line 6 in
+ * every mode but 1. Unlike the player screens, x and y are not written back. */
+void CharSelect_CpuBattlesToggle(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < 7; i++) {
+        unsigned int rec = 0x4f3940u + i * 36u;
+        unsigned int text, y, mode;
+
+        CharSelectLineRelease(rec);
+        text = *MK4_VA(unsigned int, rec + 0x04);
+        y    = *MK4_VA(unsigned int, rec + 0x0c);
+        if (i == 2)
+            text = (*MK4_VA(unsigned int, 0x4f3928u) != 0) ? 0x4d2420u : 0x4d2438u;
+        mode = MK4_NODE_AT(unsigned int, *MK4_VA(unsigned int, 0x542060u), 0x30);
+        if ((i == 5 && (mode == 1 || mode == 2)) || (i == 6 && mode != 1))
+            y = 0x3e80000u;
+        CharSelectLineBuild(rec, text, y);
+    }
+}
+#else
 __declspec(naked) void CharSelect_CpuBattlesToggle(void)
 {
     __asm
@@ -212,3 +243,4 @@ __declspec(naked) void CharSelect_CpuBattlesToggle(void)
         ret
     }
 }
+#endif

@@ -162,38 +162,49 @@ extern unsigned int g_fightAxisPosY;
 extern void SelfInstallPhaseDispatch_StackPopDispatchTagged(void);
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void InstallSelfChainEsi(void)
+#include "portable/code_va.h"
 
+#define NODE_W(n, off)  MK4_NODE_AT(unsigned int, (n), (off))
+
+/* A wait state. The first call installs this function as the controller's
+ * per-frame callback (+0x08), queues a tagged resume entry and pauses; the
+ * next call, with the resume flag +0x84 set, finishes the wait: it restores
+ * the group's animation (+0x24/+0x28) and the two saved phase words, then
+ * tail-calls the dispatcher. Stored callbacks are code VAs, never host
+ * function pointers. */
+void InstallSelfChainEsi(void)
 {
-  int iVar1;
-  int iVar2;
-  
-  iVar2 = g_baseSel * 4;
-  iVar1 = *(int *)MK4_PTR((iVar2 + 0x84));
-  *(undefined4 *)MK4_PTR((iVar2 + 0x84)) = 0;
-  if (iVar1 != 0) {
-    MK4_NODE_AT(undefined4, g_cj_0054205c, 0x24) = g_cj_00542054;
-    g_walkCallback = 0;
-    MK4_NODE_AT(undefined4, g_cj_0054205c, 0x28) = 0;
-    g_cj_00542054 = MK4_NODE_AT(undefined4, g_baseSel, 100);
-    g_cj_00542058 = MK4_NODE_AT(undefined4, g_baseSel, 0x68);
-    StackPopDispatchTagged();
-    return;
-  }
-  g_currentNodeFlags = 0x32f1;
-  g_xformScratch2088 = 0x3333;
-  g_eventQueueChild = 0;
-  *(code **)(iVar2 + 8) = InstallSelfChainEsi;
-  MK4_NODE_AT(undefined4, g_baseSel, 0x84) = 1;
-  (g_currentNodeIdx) = *(int *)MK4_PTR((iVar2 + 4));
-  *MK4_NODE(undefined4, (g_currentNodeIdx)) = 0x14753b0;
-  (g_currentNodeIdx) = (g_currentNodeIdx) + 1;
-  *(int *)MK4_PTR((iVar2 + 4)) = (g_currentNodeIdx);
-  MK4_NODE_AT(undefined4, g_baseSel, 0x84) = 0;
-  SelfInstallPhaseDispatch_StackPopDispatchTagged();
-  g_framePauseFlag = 1;
-  return;
+    unsigned int self = g_baseSel;
+    unsigned int group = g_cj_0054205c;        /* g_fightGroupHead */
+    unsigned int resumed = NODE_W(self, 0x84);
+
+    NODE_W(self, 0x84) = 0;
+    if (resumed != 0) {
+        NODE_W(group, 0x24) = g_cj_00542054;
+        g_walkCallback = 0;
+        NODE_W(group, 0x28) = 0;
+        g_cj_00542054 = NODE_W(self, 0x64);
+        g_cj_00542058 = NODE_W(self, 0x68);
+        StackPopDispatchTagged();
+        return;
+    }
+
+    g_currentNodeFlags = 0x32f1;
+    g_xformScratch2088 = 0x3333;
+    g_eventQueueChild = 0;
+    NODE_W(self, 0x08) = MK4_CODE_VA(InstallSelfChainEsi);
+    NODE_W(self, 0x84) = 1;
+
+    /* queue entry: tag 0x01 in the top byte, this function's VA below */
+    g_currentNodeIdx = NODE_W(self, 0x04);
+    *MK4_NODE(unsigned int, g_currentNodeIdx) =
+        0x01000000u + MK4_CODE_VA(InstallSelfChainEsi);
+    g_currentNodeIdx++;
+    NODE_W(self, 0x04) = g_currentNodeIdx;
+
+    NODE_W(self, 0x84) = 0;
+    SelfInstallPhaseDispatch_StackPopDispatchTagged();
+    g_framePauseFlag = 1;
 }
 #else
 __declspec(naked) void InstallSelfChainEsi(void) {

@@ -185,7 +185,7 @@ extern unsigned int g_dispatchSave1576;
 #define g_min_007af98c (*(unsigned int *)MK4_VA(unsigned int, 0x7af98cu))
 #define g_rangeBase (*(unsigned int *)MK4_VA(unsigned int, 0x53a46cu))
 #define g_rangeSqLimit (*(unsigned int *)MK4_VA(unsigned int, 0x53a180u))
-#define g_screenH (*(unsigned int *)MK4_VA(unsigned int, 0x4f623cu))
+#define g_screenH (*(short *)MK4_VA(short, 0x4f623cu))
 #define g_stateCountdown (*(unsigned int *)MK4_VA(unsigned int, 0x53a3c0u))
 #define g_triStripRingA (*(unsigned int *)MK4_VA(unsigned int, 0x7af9b4u))
 #define g_triStripRingB (*(unsigned int *)MK4_VA(unsigned int, 0x7af984u))
@@ -206,6 +206,22 @@ extern unsigned int g_dispatchSave1576;
 #define g_vtxScreenY (*(short *)MK4_VA(short, 0x7af9beu))
 #define g_vtxValid (*(int *)MK4_VA(int, 0x7af9b0u))
 #define g_xformScratch94 (*(unsigned int *)MK4_VA(unsigned int, 0x542094u))
+#endif
+#ifdef NON_MATCHING
+/* Winding test on the three projected strip vertices. Each is an s16 x,y
+ * pair (x at +0, y at +2), which reads the same on any byte order; the
+ * original reaches the y halves through +2 offsets into u32 views. Returns
+ * 1 when the triangle faces away (cross product < 1). */
+static unsigned int strip_back_facing(void)
+{
+    const short *a = (const short *)MK4_VA(short, 0x7af9b4u);   /* ring A */
+    const short *b = (const short *)MK4_VA(short, 0x7af9b8u);   /* P2 */
+    const short *c = (const short *)MK4_VA(short, 0x7af9bcu);   /* current */
+    int cross = ((int)c[1] - (int)a[1]) * ((int)b[0] - (int)a[0])
+              - ((int)b[1] - (int)a[1]) * ((int)c[0] - (int)a[0]);
+
+    return cross < 1;
+}
 #endif
 
 extern void AdvanceTriStripRing(s16 v0, s16 v1, s16 v2);
@@ -276,11 +292,15 @@ void TristripBatchEmit3Cap(int param_1,int param_2,int param_3)
       do {
         AdvanceTriStripRing(*puVar8,puVar8[1],puVar8[2]);
         ProjectVertex();
+#ifdef NON_MATCHING
+        g_vtxValid = strip_back_facing();
+#else
         g_vtxValid =
              (uint)(((int)(*(short *)((char *)&g_vtxScreenX + 2)) - (int)(*(short *)((char *)&g_triStripRingA + 2))) *
                     ((int)(short)g_vtxScreenP2X - (int)(short)g_triStripRingA) -
                     ((int)(*(short *)((char *)&g_vtxScreenP2X + 2)) - (int)(*(short *)((char *)&g_triStripRingA + 2))) *
                     ((int)(short)g_vtxScreenX - (int)(short)g_triStripRingA) < 1);
+#endif
         if ((((uVar3 != (g_vtxValid == 0)) && (0 < (int)g_min_007af984)) && (0 < (int)g_min_007af988)) &&
            (0 < (int)g_min_007af98c)) {
           *puVar7 = g_triStripRingA;

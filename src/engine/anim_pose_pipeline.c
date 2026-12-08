@@ -7,9 +7,8 @@
  *   BootMStackBracket3SubdispatchPair (0x407920, 437b)
  *     -> Anim_AcquireFrameData (0x401000, 282b)   frame data for frame N
  *          uncompressed: packed base + stride*N, straight into the pack
- *          compressed (rec+8 bit 15): a 12-slot LRU keyed by the group,
- *          decoded by Anim_DecodeBitstream - STILL A TRACED STUB here, so
- *          compressed anims come back zeroed (safe, wrong, and logged)
+ *          compressed (rec+8 bit 15): a 12-slot least-used cache keyed
+ *          by the group, decoded by Anim_DecodeBitstream
  *     -> BootChainStreamWalkExtract (0x407ae0, 287b)  walk the group's
  *          bone list; every bone whose +0x20 has bit 8 takes three words
  *          from the frame stream through ExtractBitsToVec3 (REAL)
@@ -54,7 +53,7 @@ int Anim_AcquireFrameData(int rec_in, int frame_in, int flag)
 {
     unsigned int rec = (unsigned int)rec_in;
     unsigned int frame = (unsigned int)frame_in;
-    unsigned int hdr, w, stride, i, slot, best, group, slotbuf;
+    unsigned int hdr, w, stride, i, slot, group, slotbuf;
 
     hdr = *(unsigned int *)MK4_PTR(rec * 4u);
     if (hdr == 0) {
@@ -80,29 +79,19 @@ int Anim_AcquireFrameData(int rec_in, int frame_in, int flag)
     }
 
     /* compressed: 12-slot LRU keyed by the group */
-#ifdef TARGET_SDL
-    { static int warned;
-      if (!warned) { warned = 1;
-          SDL_Log("ANIM compressed path hit (rec+8=%08x) - Anim_DecodeBitstream"
-                  " is still a stub, poses from this anim are zeroed", w); } }
-#endif
     group = g_fightGroupHead;
     slot = 0;
     for (i = 0; i < 12u; i++) {
         if (*(unsigned int *)MK4_PTR(0x523b28u + i * 4u) == group) break;
     }
     slot = i;
-    if ((int)slot >= 12) {                 /* miss: evict the max-count slot */
-        best = 0; slot = 0;
+    if ((int)slot >= 12) {
+        /* miss: reuse the least-used slot. The x86 scans 1..11 and takes
+         * a slot only when its use count is strictly below the best so far
+         * (`jae` skips), so the first minimum wins. */
+        slot = 0;
         for (i = 1; i < 12u; i++)
-            if (*(unsigned int *)MK4_PTR(0x523ae8u + i * 4u) >=
-                *(unsigned int *)MK4_PTR(0x523ae8u + best * 4u))
-                { best = i; }
-        /* the original keeps the FIRST maximal index scanning 1..11 with
-         * jae - i.e. later ties win; match that */
-        slot = 0; best = 0;
-        for (i = 1; i < 12u; i++)
-            if (*(unsigned int *)MK4_PTR(0x523ae8u + i * 4u) >=
+            if (*(unsigned int *)MK4_PTR(0x523ae8u + i * 4u) <
                 *(unsigned int *)MK4_PTR(0x523ae8u + slot * 4u))
                 slot = i;
     }

@@ -1,0 +1,40 @@
+# Documented engine hooks (WP2.8a)
+#
+# The Amiga-specific hook points in src/engine, src/game and src/boot, for
+# reference (AGENTS.md section 6.2). gate.sh step 2 no longer reads this list:
+# since WP 7.49 it checks that the code the matching build compiles is
+# unchanged (tools/amiga/matching_view.py), which covers TARGET_AMIGA hooks and
+# the endian-neutral NON_MATCHING fixes AGENTS.md section 8 allows.
+#
+src/engine/fsys.c                 # MK4_BE_ArchiveDir / MK4_BE_AfterRead / image literals
+src/engine/flush_draw_queue.c     # g_mk4Raster->submit_entry, TARGET_AMIGA flag byte + shades
+src/engine/mem_alloc.c            # MK4_PalFatal on the null-return path
+src/engine/geo.c                  # path literals + TARGET_AMIGA after-load hook
+src/engine/render_scene_node.c    # TARGET_AMIGA q12/sheet-entity hooks, matrix tail
+src/engine/render_scene_graph_iterate.c  # TARGET_AMIGA q12 identity hook, matrix tail
+src/engine/init_or_all_zero_loopback.c   # TARGET_AMIGA q12 identity hook
+src/engine/billboard_sheet_dual_emit.c   # TARGET_AMIGA sheet key/rect hooks
+src/engine/tristrip_batch_emit.c         # TARGET_AMIGA strip winding hook
+src/engine/tristrip_batch_emit2.c        # TARGET_AMIGA strip winding hook
+src/engine/tristrip_batch_emit3_cap.c    # TARGET_AMIGA strip winding hook
+src/engine/submit_draw.c                 # TARGET_AMIGA record flag byte
+src/engine/alt_cam_matrix_project.c      # TARGET_AMIGA s16 tail of the camera matrix
+src/engine/literal_push_call_ent_zero.c  # TARGET_AMIGA packed pointer as a VA
+src/engine/anim_event_update_cluster.c   # TARGET_AMIGA low-byte alias
+src/engine/fight_facing_band.c           # TARGET_AMIGA low-half alias
+src/engine/bone_tick_leaves.c            # TARGET_AMIGA low-half alias
+src/audio/input_poll_flag_bits.c         # TARGET_AMIGA low-byte alias
+src/audio/input_poll_flag_bits_half.c    # TARGET_AMIGA low-byte alias
+src/boot/boot_scheduled_node_timer_walk.c  # TARGET_AMIGA low-byte alias
+src/game/char_select_grid.c              # TARGET_AMIGA low-byte alias
+src/game/arcade_join_screen.c            # TARGET_AMIGA low-byte alias
+src/engine/scenegraph.c                  # TARGET_AMIGA bone angle half
+src/engine/fight_script_vm.c             # TARGET_AMIGA low-byte alias
+src/engine/small_helpers.c               # TARGET_AMIGA low-half alias
+src/engine/triple_state_swap_call.c      # TARGET_AMIGA low-byte alias
+src/game/event_queue.c            # TARGET_AMIGA end of the ring as a VA
+src/game/app_init_misc1.c         # image-independent menu.tga path literal
+src/boot/anim_load_pack_file.c    # image-independent anim pack path/name literals
+src/engine/anim_decode_bitstream.c      # TARGET_AMIGA nibble-table peek across the prefetched dword
+src/engine/vibration_frame_update.c      # TARGET_AMIGA double halves written as LE dwords
+src/engine/blit_blend16bpp.c            # TARGET_AMIGA per-half mask (m68k GCC 6.5.0b drops the high mask)

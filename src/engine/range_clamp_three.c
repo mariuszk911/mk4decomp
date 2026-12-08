@@ -114,6 +114,37 @@ extern unsigned int g_pendingMatchVar3;
 extern unsigned int g_pendingMatchVar;
 extern unsigned int g_pendingMatchVar5;
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+/* 0x42ae40. Wraps the three angles of the vector at word index `vec` into
+ * the half-open range (0x4d532c, 0x4d5320] by whole turns of 0x4d5324.
+ * 0x54206c and the return value hold the last angle, as in the original. */
+static int wrap_angle(int a)
+{
+    int hi   = (int)*MK4_VA(unsigned int, 0x4d5320u);
+    int turn = (int)*MK4_VA(unsigned int, 0x4d5324u);
+    int lo   = (int)*MK4_VA(unsigned int, 0x4d532cu);
+
+    while (a > hi)
+        a -= turn;
+    while (a <= lo)
+        a += turn;
+    return a;
+}
+
+unsigned int RangeClampThree(unsigned int vec)
+{
+    int i, a = 0;
+
+    for (i = 0; i < 3; i++) {
+        a = wrap_angle((int)MK4_NODE_AT(unsigned int, vec, i * 4));
+        *MK4_VA(unsigned int, 0x54206cu) = (unsigned int)a;
+        MK4_NODE_AT(unsigned int, vec, i * 4) = (unsigned int)a;
+    }
+    return (unsigned int)a;   /* eax: the last angle */
+}
+#else
 __declspec(naked) void RangeClampThree(void) {
     __asm {
         mov     edx, dword ptr [g_pendingMatchVar3]
@@ -188,3 +219,4 @@ __declspec(naked) void RangeClampThree(void) {
         ret
     }
 }
+#endif

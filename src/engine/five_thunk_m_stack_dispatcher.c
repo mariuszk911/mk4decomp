@@ -122,7 +122,9 @@ extern unsigned int g_fightAxisPosY;
  *   Thunk F body_ec00 (+0x140): if bit0 jmp FiveEntryAlarmInstallChain; else jmp MStackJmpInstallSelf.
  */
 extern unsigned int g_dispatchSave701;
+#ifndef NON_MATCHING
 extern void ArgSarStoreJmp(void);
+#endif
 extern void CallPauseDirtyMStackPushFn(void);
 extern void FiveEntryAlarmInstallChain(void);
 extern void InstallSelfMStackOverwrite(void);
@@ -134,6 +136,27 @@ extern void Wrapper_ScaledChainPushCall_004ef838(void);
 
 extern unsigned int g_matrixStack_arr;
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+extern void ArgSarStoreJmp(int script);
+
+/* 0x46eac0. Arms the controller: runs ScaledAndAlfe, sets the mode word
+ * +0x74 to 0x603, runs TripleCallPauseJmp, then starts the fight script
+ * at 0x4eb6b8 through ArgSarStoreJmp. Any pause stops the sequence. */
+void FiveThunkMStackDispatcher(void)
+{
+    ScaledAndAlfe();
+    if (*MK4_VA(unsigned int, 0x541e6cu) != 0)
+        return;
+    *MK4_VA(unsigned int, 0x54206cu) = 0x603;
+    MK4_NODE_AT(unsigned int, *MK4_VA(unsigned int, 0x542060u), 0x74) = 0x603;
+    TripleCallPauseJmp();
+    if (*MK4_VA(unsigned int, 0x541e6cu) != 0)
+        return;
+    ArgSarStoreJmp(0x4eb6b8);
+}
+#else
 __declspec(naked) void FiveThunkMStackDispatcher(void) {
     __asm {
         call    ScaledAndAlfe
@@ -252,3 +275,4 @@ __declspec(naked) void FiveThunkMStackDispatcher(void) {
         jmp     MStackJmpInstallSelf
     }
 }
+#endif

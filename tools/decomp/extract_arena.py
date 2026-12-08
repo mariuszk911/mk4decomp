@@ -13,7 +13,7 @@ include/portable/mem_model.h) reads exactly what the original binary's
 flat address space held. Section gaps + .bss are zero-filled.
 
 Usage:
-    python3 tools/decomp/extract_arena.py [game/MK4.EXE] [build/arena.bin]
+    python3 tools/decomp/extract_arena.py [game/MK4.EXE] [build/data/arena.bin]
 """
 import struct
 import sys
@@ -41,11 +41,13 @@ def parse_pe_sections(data):
     return image_base, size_of_headers, sections
 
 
-def main():
-    exe = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'game' / 'MK4.EXE'
-    out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / 'build' / 'arena.bin'
+def build_arena(exe):
+    """Return (image_base, arena_bytes, sections) for a PE image.
 
-    data = exe.read_bytes()
+    Shared by the arena-blob target and the Amiga BE generator so the two
+    never drift.
+    """
+    data = Path(exe).read_bytes()
     image_base, size_of_headers, sections = parse_pe_sections(data)
 
     image_end = max(s['vaddr'] + s['vsize'] for s in sections)
@@ -63,11 +65,20 @@ def main():
         dst = s['vaddr']
         arena[dst:dst + len(src)] = src
 
+    return image_base, arena, sections
+
+
+def main():
+    exe = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'game' / 'MK4.EXE'
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / 'build' / 'data' / 'arena.bin'
+
+    image_base, arena, sections = build_arena(exe)
+
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(arena)
 
     print(f"image_base   = 0x{image_base:08x}")
-    print(f"arena size   = 0x{arena_size:08x} ({arena_size/1e6:.1f} MB)")
+    print(f"arena size   = 0x{len(arena):08x} ({len(arena)/1e6:.1f} MB)")
     print(f"sections     = {', '.join(s['name'] for s in sections)}")
     print(f"wrote        = {out}  (index as arena[VA - 0x{image_base:08x}])")
 

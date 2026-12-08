@@ -19,7 +19,12 @@
  * MK4_TRACE_HEAP=1 logs every allocation with its VA so the layout can
  * be calibrated against the addresses the static tables expect.
  */
+#ifdef TARGET_AMIGA
+#include "portable/log.h"
+#define SDL_Log MK4_LOG
+#else
 #include <SDL2/SDL_log.h>
+#endif
 #include <stdlib.h>
 #include "portable/mem_model.h"
 

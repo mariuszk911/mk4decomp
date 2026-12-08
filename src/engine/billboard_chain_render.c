@@ -273,9 +273,11 @@ void BillboardChainRender(void)
                 src = idx16 + base + 0xc;
                 tbl = *(unsigned int *)MK4_PTR(base + 4);
 
-                a = *(unsigned char *)MK4_PTR(tbl
+                /* Texture slot records at base+8+tbl+idx*4 are two u16s written
+                 * by geo.c; read the u16 at +2 by value for big-endian safety. */
+                a = *(unsigned short *)MK4_PTR(tbl
                         + (unsigned int)*(unsigned char *)MK4_PTR(src + 2) * 4u
-                        + base + 0xa);
+                        + base + 0xa) & 0xffu;
                 rec[0xd] = (unsigned short)(rec[0xd]
                             ^ ((a ^ (rec[0xd] & 0xffu)) & 0xfu));
 
@@ -315,7 +317,7 @@ void BillboardChainRender(void)
                 ((unsigned int *)rec)[1] = *MK4_VA(unsigned int, 0x7af9b8u);
                 ((unsigned int *)rec)[2] = *MK4_VA(unsigned int, 0x7af9bcu);
                 rec[0xd] = (unsigned short)((rec[0xd] & 0xfbffu)
-                            | ((*MK4_VA(unsigned char, 0x7af9b0u) & 1u) << 10));
+                            | ((*MK4_VA(unsigned int, 0x7af9b0u) & 1u) << 10));
 
                 if ((int)*MK4_VA(int, 0x7af984u) > 0
                     && (int)*MK4_VA(int, 0x7af988u) > 0

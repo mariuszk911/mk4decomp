@@ -169,11 +169,19 @@ void BlitBlend16bpp(void)
                         eax = *(unsigned int *)MK4_PTR(edx + col * 2 + 0x200); /* tapB */
                         eax >>= 1;  ecx >>= 1;
                         eax &= 0x7bef7befu;  ecx &= 0x7bef7befu;
+#ifdef TARGET_AMIGA
+                        /* See the 555 branch: mask each half separately. */
+                        eax = eax + ecx;
+                        ecx = eax >> 16;
+                        __asm__ ("" : "+d" (ecx));
+                        ecx = ((eax & 0xf7deu) >> 1) + ((ecx & 0xf7deu) >> 1);
+#else
                         eax = (eax + ecx) & 0xf7def7deu;
                         eax >>= 1;
                         ecx = eax & 0xffff;
                         eax >>= 16;
                         ecx = ecx + eax;
+#endif
                         *(unsigned short *)MK4_PTR(g_dispatchSave1345) = (unsigned short)ecx;
                         ebp = g_dispatchSave1357;
                         edx = g_dispatchSave1404;
@@ -195,11 +203,25 @@ void BlitBlend16bpp(void)
                         eax = *(unsigned int *)MK4_PTR(edx + col * 2 + 0x200);
                         eax >>= 1;  ecx >>= 1;
                         eax &= 0x3def3defu;  ecx &= 0x3def3defu;
+#ifdef TARGET_AMIGA
+                        /* m68k GCC 6.5.0b miscompiles the combined form
+                         * below: it keeps the 0x7bde mask on the low texel
+                         * but takes the high one as a bare `lsr.l #17`, so
+                         * each channel's low bit leaks into the next channel
+                         * (pink/cyan fringes on all text). Masking each half
+                         * on its own gives the same result as the x86; the
+                         * empty asm stops GCC folding the mask away again. */
+                        eax = eax + ecx;
+                        ecx = eax >> 16;
+                        __asm__ ("" : "+d" (ecx));
+                        ecx = ((eax & 0x7bdeu) >> 1) + ((ecx & 0x7bdeu) >> 1);
+#else
                         eax = (eax + ecx) & 0x7bde7bdeu;
                         eax >>= 1;
                         ecx = eax & 0xffff;
                         eax >>= 16;
                         ecx = ecx + eax;
+#endif
                         *(unsigned short *)MK4_PTR(g_dispatchSave1345) = (unsigned short)ecx;
                         ebp = g_dispatchSave1357;
                         edx = g_dispatchSave1404;

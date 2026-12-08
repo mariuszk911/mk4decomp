@@ -164,25 +164,23 @@ extern unsigned int g_arr_41fc50_disp_0c;
 
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
+/* Walk the 64 node slots (0xe8 apart, VA 0x53e368..0x541d68) and unlink
+ * every live one (+0xd8 != 0) whose type (+0xc) masked with
+ * g_eventQueueCurrent equals the masked g_walkCallback. Addresses are VAs;
+ * g_currentNodeIdx gets the packed index, NodeUnlink the host pointer. */
 void StructArrayWalkCondCall(void)
-
 {
-  undefined4 *puVar1;
-  
+  unsigned int va;
+
   g_walkCallback = g_walkCallback & g_eventQueueCurrent;
-  puVar1 = &g_nodeSlotsArea;
-  do {
-    if (puVar1[0x36] != 0) {
-      (g_currentNodeIdx) = (int)puVar1 >> 2;
-      g_eventQueueWorkType = MK4_NODE_AT(uint, (g_currentNodeIdx), 0xc) & g_eventQueueCurrent;
-      if (g_eventQueueWorkType == g_walkCallback) {
-        NodeUnlink(puVar1);
-      }
+  for (va = 0x53e368u; va < 0x541d68u; va += 0xe8u) {
+    if (*(unsigned int *)MK4_PTR(va + 0xd8u) != 0) {
+      g_currentNodeIdx = va >> 2;
+      g_eventQueueWorkType = *(unsigned int *)MK4_PTR(va + 0xcu) & g_eventQueueCurrent;
+      if (g_eventQueueWorkType == g_walkCallback)
+        NodeUnlink(MK4_PTR(va));
     }
-    puVar1 = puVar1 + 0x3a;
-  } while ((int)puVar1 < 0x541d68);
-  return;
+  }
 }
 #else
 __declspec(naked) void StructArrayWalkCondCall(void) {

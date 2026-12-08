@@ -24,8 +24,8 @@ extern unsigned char g_audioStateDisp50b4;
 /* --- MK4_ARENA: fixed-VA globals as arena aliases (alias_globals.py) --- */
 #ifdef MK4_ARENA
 #include "portable/mem_model.h"
-#define g_audioStateDisp50b4 (*(unsigned char *)MK4_VA(unsigned char, 0x4d50b4u))
-#define g_audioStateMask50b8 (*(unsigned char *)MK4_VA(unsigned char, 0x4d50b8u))
+#define g_audioStateDisp50b4 ((unsigned char)*MK4_VA(unsigned int, 0x4d50b4u))   /* low byte of the u32 */
+#define g_audioStateMask50b8 ((unsigned char)*MK4_VA(unsigned int, 0x4d50b8u))   /* low byte of the u32 */
 #define g_currentNodeIdx (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
 #endif
 
@@ -37,8 +37,9 @@ extern unsigned char g_audioStateDisp50b4;
  * pad byte, sign-extended then shifted - the same 0/1. */
 int InputPollFlagBits(void)
 {
-    unsigned char a = *MK4_VA(unsigned char, 0x4d50b8u);
-    unsigned char c = *MK4_VA(unsigned char, 0x4d50b4u);
+    /* the low bytes of the two u32 pad/state words */
+    unsigned char a = (unsigned char)*MK4_VA(unsigned int, 0x4d50b8u);
+    unsigned char c = (unsigned char)*MK4_VA(unsigned int, 0x4d50b4u);
 
     if (a & 2)    return 1;
     if (c & 0x40) return 1;

@@ -97,7 +97,7 @@ extern void AudioModeInit(void);
 #define g_joinedP2        (*(unsigned int *)MK4_VA(unsigned int, 0x543708u))
 #define g_joinIdle        (*(unsigned int *)MK4_VA(unsigned int, 0x5433fcu))
 #define g_padByte50a4     (*(unsigned int *)MK4_VA(unsigned int, 0x4d50a4u))
-#define g_padByte50c0     (*(signed char *)MK4_VA(signed char, 0x4d50c0u))
+#define g_padByte50c0     ((signed char)*MK4_VA(unsigned int, 0x4d50c0u))   /* low byte of the u32 */
 
 #define ARCADE_VA   0x4a9cc0u
 #define BLINK_VA    0x4a9c00u

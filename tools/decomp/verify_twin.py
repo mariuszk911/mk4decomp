@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 0x00400000
-ARENA = ROOT / 'build' / 'arena.bin'
+ARENA = ROOT / 'build' / 'data' / 'arena.bin'
 KW = {'if', 'while', 'for', 'return', 'sizeof', 'switch', 'do', 'else'}
 
 

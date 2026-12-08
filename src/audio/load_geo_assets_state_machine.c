@@ -346,7 +346,7 @@ void LoadGeoAssetsStateMachine(void)
      * NOTE ON FINDING THAT TABLE: the +0x400C00 file-offset rule is a .text
      * anchor and does NOT hold in data. Byte-searching the EXE put this table
      * at 0x4ea9d8, which is 0x1600 wrong and reads as unrelated numbers.
-     * build/arena.bin is indexed by VA directly, so searching THAT is the
+     * build/data/arena.bin is indexed by VA directly, so searching THAT is the
      * reliable way to find a data reference.
      *
      * The chain now stops one step later, and somewhere else. gameMode's last

@@ -35,6 +35,9 @@ static const char k_memMallocMsg[] = "Mem_Malloc()";
 
 extern void ShowErrorMessage(const char *msg);
 extern void Helper_MemMalloc_Post(void);
+#ifdef TARGET_AMIGA
+extern void MK4_PalFatal(const char *msg);
+#endif
 
 /* Portable twin, and the header format is Mem_Free's: high bit free, top byte
  * tag, low 24 bits size.
@@ -73,7 +76,14 @@ s32 Mem_Malloc(void **out_ptr, s32 size, s32 tag)
 
     if (best == 0)
         /* the original pushes the pooled literal's own VA */
+#ifdef TARGET_AMIGA
+        /* A failed allocation is fatal: the caller dereferences the null
+         * this function is about to return. The soft handler would let it
+         * continue into that fault, so use the fatal one on Amiga. */
+        MK4_PalFatal(k_memMallocMsg);
+#else
         ShowErrorMessage((const char *)MK4_PTR(0x004f4f20u));
+#endif
 
     need -= 0xc;
     orig  = *(unsigned int *)(A + best);

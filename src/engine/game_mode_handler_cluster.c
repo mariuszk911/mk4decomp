@@ -121,6 +121,31 @@ extern void SevenThunkDispatcher(void);
 extern void StreamInitCountdownBody(void);
 extern void ThresholdSetMatchDispatch(void);
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+#define g_baseSel (*(unsigned int *)MK4_VA(unsigned int, 0x542060u))
+#define g_currentNodeIdx (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
+#define g_xformEntityIdx (*(unsigned int *)MK4_VA(unsigned int, 0x542048u))
+#define g_walkCallback (*(unsigned int *)MK4_VA(unsigned int, 0x54206cu))
+
+/* @addr 0x004955d0 - helper 1 only: the computed-jump dispatcher.
+ *   g_xformEntityIdx holds the dword index of a handler table (set by the
+ *   ScaledInit_GameModeHandlerCluster_* entries); the node's entity
+ *   record word minus 0x60 selects the slot, and the code VA stored there is
+ *   tail-jumped to. The other helpers in the matching body are separate
+ *   entry points reached through the code-pointer table. */
+void GameModeHandlerCluster(void)
+{
+    unsigned int entity = *(unsigned int *)MK4_PTR(g_baseSel * 4 + 0x30);
+    unsigned int slot;
+    g_currentNodeIdx = entity;
+    slot = *(unsigned int *)MK4_PTR(entity * 4) - 0x60;
+    g_walkCallback = slot;
+    g_xformEntityIdx += slot;
+    g_currentNodeIdx = *(unsigned int *)MK4_PTR(g_xformEntityIdx * 4);
+    ((void (*)(void))MK4_ResolveCode(g_currentNodeIdx))();
+}
+#else
 __declspec(naked) void GameModeHandlerCluster(void)
 {
     __asm {
@@ -267,3 +292,4 @@ __declspec(naked) void GameModeHandlerCluster(void)
         ret
     }
 }
+#endif

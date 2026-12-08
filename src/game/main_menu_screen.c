@@ -182,8 +182,10 @@ void SetNodePosFromTriple(unsigned int node, unsigned int tripleVA)
     MK4_NODE_AT(unsigned int, node, 0x5c) = *MK4_VA(unsigned int, tripleVA + 8u);
 }
 
-/* 0x4a2090, packed in the same symbol: the PRESS START blinker - toggles
- * the tracked colour word between 0x1f4 and 0x287 every 0xf ticks */
+/* 0x4a2090, packed in the same symbol: the attract-mode "DEMO MODE" /
+ * "Press Any Button To Start" text. The first run builds both lines and keeps the VA
+ * of the second line's Y in 0x542054; every 0xf ticks after that the Y
+ * flips between 0x870000 (on screen) and 0x1f40000 (off screen). */
 void PressStartBlinker_004a2090(void)
 {
     unsigned int cmd;
@@ -191,11 +193,17 @@ void PressStartBlinker_004a2090(void)
     cmd = MK4_NODE_AT(unsigned int, g_baseSel, 0x84);
     MK4_NODE_AT(unsigned int, g_baseSel, 0x84) = 0;
     if (cmd != 0) {
-        unsigned int slot = g_slot54;
-        unsigned int v = *(unsigned int *)MK4_PTR(slot * 4);
+        unsigned int *y = MK4_VA(unsigned int, g_slot54);   /* a VA, not an index */
 
-        *(unsigned int *)MK4_PTR(slot * 4) =
-            (v != 0x870000u) ? 0x1f40000u : (0x1f40000u + 0xfe930000u);
+        *y = (*y != 0x870000u) ? 0x870000u : 0x1f40000u;
+    } else {
+        unsigned int node;
+
+        GuardedSetupCallTailJmp(0x4d2258u, 0xff9c0000u);    /* "DEMO MODE" */
+        GuardedSetupCallTailJmp(0x4d2268u, 0x870000u);      /* "Press Any Button To Start" */
+        node = g_currentNodeIdx;
+        MK4_NODE_AT(unsigned int, node, 0x5c) = 0x14000u;
+        g_slot54 = node * 4u + 0x58u;
     }
     MK4_NODE_AT(unsigned int, g_baseSel, 8) = 0x4a2090u;
     MK4_NODE_AT(unsigned int, g_baseSel, 0x84) = 1;
@@ -355,8 +363,10 @@ void PendingMatch_004a2a80(void)
         *MK4_VA(unsigned char, 0x4d5714u) = 1;
         g_restartFlag = 0;
         if (restart != 0) {
+            /* 0x5433f8 is written as a 32-bit cell by PendingMatch_Push16Call_004a3400;
+             * take its low byte by value so big-endian reads the same mode. */
             *MK4_VA(unsigned char, 0x543590u) =
-                *MK4_VA(unsigned char, 0x5433f8u);
+                (unsigned char)*MK4_VA(unsigned int, 0x5433f8u);
             GameMode_EnterScene();
             return;
         }

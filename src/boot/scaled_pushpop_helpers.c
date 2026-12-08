@@ -74,7 +74,11 @@ void PushPopScaled1cDoubleCall(void) {
     unsigned int v;
     g_matrixStackTop++;
     *(unsigned int *)MK4_PTR((g_matrixStackTop * 4)) = g_xformEntityIdx;
+#ifdef NON_MATCHING
+    MStackPush2ChainPrepend();   /* 0x409970; the matching build's placeholder name below */
+#else
     func_00409970_ii();
+#endif
     if (g_framePauseFlag != 0) return;
     v = ((ScenegraphNode *)MK4_PTR((g_fightGroupHead * 4)))->alloc_flags;
     g_xformEntityIdx = v;

@@ -1,4 +1,3 @@
-unsigned int g_mk4FrameNo;
 /**
  * SDL2 native entry point + main loop (TARGET=sdl).
  *
@@ -15,8 +14,25 @@ unsigned int g_mk4FrameNo;
 #include "portable/arena.h"
 
 #include <SDL2/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The folder the game reads its files from: the one the executable is in,
+ * like an installed game (arena.bin, the disc files such as FILESYS.DAT,
+ * assets/menu.tga). Ends in a path separator. */
+const char *MK4_SdlDataDir(void)
+{
+    static char dir[1024];
+
+    if (!dir[0]) {
+        char *base = SDL_GetBasePath();
+
+        snprintf(dir, sizeof dir, "%s", base ? base : "./");
+        SDL_free(base);
+    }
+    return dir;
+}
 
 /* Weak engine hooks: the real (strong) ones come from the converted engine
  * and override these at link time. Standalone, they make a visible smoke
@@ -57,23 +73,35 @@ int main(int argc, char **argv)
     /* Relocated memory model: load the original mapped image into the arena
      * so the engine's packed-ptr / fixed-VA accesses (via the MK4_VA /
      * MK4_NODE seam) read real data. Path: $MK4_ARENA_BIN, argv[1], else
-     * build/arena.bin (run `make arena-blob` once to produce it). Non-fatal
-     * for the skeleton - the weak engine stubs do not touch the arena - but
-     * the real engine needs it, so warn loudly when absent. */
+     * arena.bin next to the executable (`make native-full` puts it there).
+     * Non-fatal for the skeleton - the weak engine stubs do not touch the
+     * arena - but the full engine reads it on its first frame, so it stops. */
     {
+        char default_arena[1100];
         const char *arena = getenv("MK4_ARENA_BIN");
+
+        snprintf(default_arena, sizeof default_arena, "%sarena.bin",
+                 MK4_SdlDataDir());
         if (!arena)
-            arena = (argc > 1) ? argv[1] : "build/arena.bin";
+            arena = (argc > 1) ? argv[1] : default_arena;
         unsigned reserve = 0;
 #ifdef MK4_NATIVE_FULL
         { extern unsigned MK4_NativeVideoArenaReserve(void);
           reserve = MK4_NativeVideoArenaReserve(); }
 #endif
-        if (!MK4_ArenaInitFromFileReserve(arena, reserve))
+        if (!MK4_ArenaInitFromFileReserve(arena, reserve)) {
+#ifdef MK4_NATIVE_FULL
+            SDL_Log("error: cannot load the arena from '%s'. Rebuild with "
+                    "'make native-full', which copies arena.bin next to the "
+                    "game, or pass its path as the first argument.", arena);
+            MK4_PalShutdown();
+            return 1;
+#else
             SDL_Log("warning: arena not loaded from '%s' "
                     "(engine code will fault on seam access; "
                     "run 'make arena-blob')", arena);
-        else
+#endif
+        } else
             /* the BASE matters, not just the size: the arena is a plain
              * malloc, so ASLR moves it every run, and any code that folds a
              * host pointer into 32 bits behaves differently depending on
@@ -131,6 +159,10 @@ int main(int argc, char **argv)
     { const char *dump = getenv("MK4_DUMP_PPM");
       if (dump) { extern void MK4_NativeVideoDump(const char *);
                   MK4_NativeVideoDump(dump); } }
+#endif
+#ifdef MK4_NATIVE_FULL
+    /* window close; EXIT GAME saves through AppShutdown */
+    { extern void MK4_ConfigSave(void); MK4_ConfigSave(); }
 #endif
     MK4_GameShutdown();
     MK4_PalShutdown();

@@ -275,7 +275,10 @@ void BboxProjectAndStash(void)
     iVar5 = (int)g_mat3x3_007af998;
     iVar10 = (int)g_mat3x3_007af99a;
     iVar6 = (int)g_mat3x3_007af99e;
-    (*(unsigned short *)((char *)&g_eventQueuePending + 0)) = (short)(iVar5 * iVar8 + iVar10 * iVar4 >> 0xc) + (short)g_vtxTransY;
+    /* Keep the high 16 bits of the 32-bit g_eventQueuePending cell and replace
+     * its low 16 bits by value (endian-neutral equivalent of mov [va], ax). */
+    g_eventQueuePending = (g_eventQueuePending & 0xffff0000u) |
+        (unsigned short)((short)(iVar5 * iVar8 + iVar10 * iVar4 >> 0xc) + (short)g_vtxTransY);
     iVar7 = (int)g_mat3x3_007af9a0;
     sVar3 = (short)g_vtxTransZ;
     *(short *)MK4_VA(short, 0x00ab44f8u + g_tickX2 * 6u + 0) =

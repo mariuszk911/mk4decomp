@@ -53,7 +53,7 @@ it round-trips on the real character assets.
                0x1c per triangle whether or not they submit).
 
 Usage:
-    build/venv/bin/python tools/geo_mesh.py build/assets/sc_geo.geo [--blocks]
+    build/venv/bin/python tools/geo_mesh.py build/linux/assets/sc_geo.geo [--blocks]
 """
 import struct
 import sys

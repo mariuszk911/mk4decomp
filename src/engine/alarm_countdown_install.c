@@ -201,7 +201,7 @@ void AlarmCountdownInstall(void)
       g_eventQueueCurrent = 0x28;
       GatedScaledSubSat();
       if (g_framePauseFlag == 0) {
-        StateSnapshotDispatch(&g_dispatchSave959);
+        StateSnapshotDispatch(0x4e9f78);   /* VA of g_dispatchSave959 */
       }
     }
   }

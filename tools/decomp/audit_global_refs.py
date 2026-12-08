@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASE = 0x400000
 DATA_HI = 0x00fa0000
 
-arena = (ROOT / 'build' / 'arena.bin').read_bytes()
+arena = (ROOT / 'build' / 'data' / 'arena.bin').read_bytes()
 syms = yaml.safe_load((ROOT / 'config' / 'symbols.yaml').read_text())['functions']
 extras = yaml.safe_load((ROOT / 'config' / 'extras_map.yaml').read_text()) or {}
 name_to_va = {k: (v if isinstance(v, int) else int(str(v), 16))

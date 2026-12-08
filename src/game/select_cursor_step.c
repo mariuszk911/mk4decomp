@@ -119,7 +119,20 @@ void GuardedScaledCall(void)
     if ((int)g_slotDc0 < 0) return;
     if ((int)g_walkSlot6c < 0) return;
     g_currentNodeIdx = g_walkSlot6c;
-    v = AT(g_walkSlot6c);
+    /* The slot names a scene-tag cell (0x4e27c0..0x4e2904; the static
+     * callers use 0x4e27d0, 0x4e27d4, 0x4e28bc..0x4e28fc): a dword with the
+     * 16-bit tag in its low half, which other code also reads as a word, so
+     * the BE loader swaps it as a u16 (config/amiga_be_fixups.yaml). The
+     * x86 code loads the dword and dispatches its low half.
+     * Assemble that dword from the two u16 halves so it holds on either byte
+     * order: a plain dword read of a u16-swapped cell is tag << 16 on
+     * big-endian, i.e. TaggedSceneDispatch(0), which stops every sound. */
+    {
+        const unsigned short *cell =
+            (const unsigned short *)MK4_PTR(g_walkSlot6c * 4u);
+
+        v = (unsigned int)cell[0] | ((unsigned int)cell[1] << 16);
+    }
     g_walkSlot6c = v;
     TaggedSceneDispatch((int)v);
 }

@@ -213,6 +213,22 @@ extern void ProjectTwoVertices(void);
 #define g_vtxValid (*(int *)MK4_VA(int, 0x7af9b0u))
 #define g_xformScratch94 (*(unsigned int *)MK4_VA(unsigned int, 0x542094u))
 #endif
+#ifdef NON_MATCHING
+/* Winding test on the three projected strip vertices. Each is an s16 x,y
+ * pair (x at +0, y at +2), which reads the same on any byte order; the
+ * original reaches the y halves through +2 offsets into u32 views. Returns
+ * 1 when the triangle faces away (cross product < 1). */
+static unsigned int strip_back_facing(void)
+{
+    const short *a = (const short *)MK4_VA(short, 0x7af9b4u);   /* ring A */
+    const short *b = (const short *)MK4_VA(short, 0x7af9b8u);   /* P2 */
+    const short *c = (const short *)MK4_VA(short, 0x7af9bcu);   /* current */
+    int cross = ((int)c[1] - (int)a[1]) * ((int)b[0] - (int)a[0])
+              - ((int)b[1] - (int)a[1]) * ((int)c[0] - (int)a[0]);
+
+    return cross < 1;
+}
+#endif
 
 extern void ProjectVertex(void);
 
@@ -267,11 +283,15 @@ void TristripBatchEmit2(int param_1,int param_2)
       do {
         AdvanceTriStripRing(*puVar8,puVar8[1],puVar8[2]);
         ProjectVertex();
+#ifdef NON_MATCHING
+        g_vtxValid = strip_back_facing();
+#else
         g_vtxValid =
              (uint)(((int)(*(unsigned short *)((char *)&g_vtxScreenX + 2)) - (int)(*(unsigned short *)((char *)&g_triStripRingA + 2))) *
                     ((int)(short)g_vtxScreenP2X - (int)(short)g_triStripRingA) -
                     ((int)(*(unsigned short *)((char *)&g_vtxScreenP2X + 2)) - (int)(*(unsigned short *)((char *)&g_triStripRingA + 2))) *
                     ((int)(short)g_vtxScreenX - (int)(short)g_triStripRingA) < 1);
+#endif
         if ((((uVar3 != (g_vtxValid == 0)) && (0 < (int)g_min_007af984)) && (0 < (int)g_min_007af988)) &&
            (0 < (int)g_min_007af98c)) {
           *puVar7 = g_triStripRingA;

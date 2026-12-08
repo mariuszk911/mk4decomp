@@ -73,7 +73,10 @@ void TransformVertex(short x, short y, short z)
     *(unsigned short *)&g_vtxColorCopy  = *(unsigned short *)&g_vtxColorSaved;
     *(unsigned short *)&g_vtxColorSaved = *col;
 
-    prev = g_vtxColorPrev & 0xffff;
+    /* g_vtxColorPrev is a WORD: the packed light scales start at +2. The
+       original's dword read masked to 0xffff is that word only on a
+       little-endian host. */
+    prev = *(unsigned short *)&g_vtxColorPrev;
     r = (int)((prev >> 10) & 0x1f);
     g = (int)((prev >> 5) & 0x1f);
     b = (int)(prev & 0x1f);

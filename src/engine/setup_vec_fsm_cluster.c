@@ -20,7 +20,9 @@ extern void SetJmp_Thunk_LinkedListBitMaskSearch(void);
 extern void Thunk_ChainNodeInit(void);
 extern void ScaledZeroFour(void);
 extern void WalkCbSubMul10(void);
+#ifndef NON_MATCHING
 extern void Mul10Tail(unsigned int a, unsigned int b);
+#endif
 extern void BootMod6487eClampAndChainMul10(void);
 extern void SpawnListBatchLoader(void);
 extern void MStackPush2TableNot(void);
@@ -121,6 +123,57 @@ extern void MStackDualDiffSequencer(void);
  */
 extern unsigned int g_eventQueueSeed;
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+
+extern int Mul10Tail(int a, int b);
+extern void SetupVecFsmCluster(void);
+extern void MStackDualDiffSequencer(void);
+
+/* 0x43e2d0. With the current node as the group, runs SetupVecFsmCluster on
+ * the controller's phase word (+0x64), damps the node's velocity
+ * (+0x78/+0x7c/+0x80) to 0.6 (0x9999), then runs the diff sequencer on the
+ * launch source's position (0x52ab10 + 0x15) with gain 0x2b85 and 0x20
+ * steps. The previous group is saved on the matrix stack and restored. */
+#define HM_TOP     (*MK4_VA(unsigned int, 0x4d57acu))
+#define HM_GROUP   (*MK4_VA(unsigned int, 0x54205cu))
+#define HM_NODE    (*MK4_VA(unsigned int, 0x542044u))
+#define HM_PAUSED  (*MK4_VA(unsigned int, 0x541e6cu) != 0)
+
+void HelperCallTripleMul10(void)
+{
+    unsigned int node, off;
+
+    HM_TOP++;
+    *(unsigned int *)MK4_PTR(HM_TOP * 4) = HM_GROUP;
+    HM_GROUP = HM_NODE;
+    *MK4_VA(unsigned int, 0x542054u) =
+        MK4_NODE_AT(unsigned int, *MK4_VA(unsigned int, 0x542060u), 0x64);
+    SetupVecFsmCluster();
+    if (HM_PAUSED)
+        return;                     /* abort: the push leaks */
+
+    node = HM_NODE;
+    for (off = 0x78; off <= 0x80; off += 4) {
+        int v = (int)MK4_NODE_AT(unsigned int, node, off);
+
+        *MK4_VA(unsigned int, 0x54206cu) = (unsigned int)v;
+        v = Mul10Tail(0x9999, v);
+        *MK4_VA(unsigned int, 0x54206cu) = (unsigned int)v;
+        MK4_NODE_AT(unsigned int, node, off) = (unsigned int)v;
+    }
+
+    *MK4_VA(unsigned int, 0x542070u) = 0x2b85;
+    *MK4_VA(unsigned int, 0x542048u) = *MK4_VA(unsigned int, 0x52ab10u) + 0x15;
+    *MK4_VA(unsigned int, 0x542074u) = 0x20;
+    MStackDualDiffSequencer();
+    if (HM_PAUSED)
+        return;
+
+    HM_GROUP = *(unsigned int *)MK4_PTR(HM_TOP * 4);
+    HM_TOP--;
+}
+#else
 __declspec(naked) void HelperCallTripleMul10(void) {
     __asm {
         mov     eax, dword ptr [g_matrixStackTop]
@@ -188,3 +241,4 @@ __declspec(naked) void HelperCallTripleMul10(void) {
         ret
     }
 }
+#endif

@@ -13,6 +13,19 @@
 ORIGINAL_EXE := game/MK4.EXE
 BUILD_DIR    := build
 OBJ_DIR      := $(BUILD_DIR)/obj
+# Port outputs, one clean directory per target (the matching build above keeps
+# upstream's layout):
+#   build/amiga/   m68k build (MK4, obj/) and run/, the deploy tree Amiberry
+#                  mounts as DH19:
+#   build/linux/   SDL builds (MK4.native*), render/ (verified render bundles),
+#                  assets/ (files extracted from FILESYS.DAT for the SDL build)
+#   build/test/    host and m68k unit tests, difftest scratch, width traces
+#   build/data/    arena.bin, the extracted original image every target reads
+LINUX_DIR    := $(BUILD_DIR)/linux
+TEST_DIR     := $(BUILD_DIR)/test
+DATA_DIR     := $(BUILD_DIR)/data
+# Defined here, before the rules that list it as a prerequisite.
+ARENA_BLOB   := $(DATA_DIR)/arena.bin
 MATCH_EXE    := $(BUILD_DIR)/MK4.matching.exe
 PORT_EXE     := $(BUILD_DIR)/MK4.portable.exe
 
@@ -52,13 +65,15 @@ MATCHING_LIBS := KERNEL32.LIB USER32.LIB GDI32.LIB ADVAPI32.LIB \
 
 # === Source discovery ====================================================
 
-# The port-only platform backends (sdl/, web/) are NOT part of the matching
+# The port-only platform backends (sdl/, web/, amiga/) are NOT part of the matching
 # build - it always compiles the win32 layer. They are built by their own
 # targets (`make native` for sdl; emscripten for web) and need SDL2/WebGL
 # headers MSVC does not have, so exclude them from the shared source list.
 C_SOURCES   := $(shell find src -name '*.c' \
                  -not -path 'src/platform/sdl/*' \
-                 -not -path 'src/platform/web/*' 2>/dev/null)
+                 -not -path 'src/platform/web/*' \
+                 -not -path 'src/platform/amiga/*' \
+                 -not -path 'src/platform/common/*' 2>/dev/null)
 ASM_SOURCES := $(shell find asm -name '*.s' 2>/dev/null)
 
 # Each src/foo/bar.c -> build/obj/foo/bar.obj
@@ -69,13 +84,15 @@ ALL_OBJS := $(C_OBJS) $(ASM_OBJS)
 
 # === Phony targets =======================================================
 
-.PHONY: all matching portable portable-check native native-run wasm wasm-sdl diff progress clean help check-msvc
+.PHONY: all matching portable portable-check amiga amiga-dist audio-test ecm-test audio-engine-test music-test native native-run linux-data wasm wasm-sdl diff progress clean help check-msvc
 
 help:
 	@echo "MK4 matching decomp - targets:"
 	@echo "  make matching       - rebuild MK4.EXE byte-identical (MSVC 5.0)"
 	@echo "  make portable       - build portable binary (MinGW-w64, -DNON_MATCHING) [WIP]"
 	@echo "  make portable-check SRC=path.c - syntax-check one file under NON_MATCHING"
+	@echo "  make amiga TARGET=amiga - link the m68k closure (run in the Docker image)"
+	@echo "  make amiga-dist TARGET=amiga - release archive build/dist/MK4-Amiga-<version>.lha"
 	@echo "  make diff           - diff the matching build vs game/MK4.EXE"
 	@echo "  make progress       - print per-function match progress"
 	@echo "  make clean          - remove build/"
@@ -306,7 +323,7 @@ $(BUILD_DIR):
 # Matching ignores TARGET entirely (it always compiles the real win32
 # engine layer). WASM = TARGET=web; native = TARGET=sdl; default win32.
 TARGET          ?= win32
-PORT_BACKENDS   := win32 sdl web
+PORT_BACKENDS   := win32 sdl web amiga
 PORT_DROP       := $(filter-out $(TARGET),$(PORT_BACKENDS))
 PORT_SOURCES    := $(C_SOURCES)
 $(foreach b,$(PORT_DROP),$(eval PORT_SOURCES := $(filter-out src/platform/$(b)/%,$(PORT_SOURCES))))
@@ -314,6 +331,55 @@ $(foreach b,$(PORT_DROP),$(eval PORT_SOURCES := $(filter-out src/platform/$(b)/%
 CC_PORTABLE     := i686-w64-mingw32-gcc
 CFLAGS_PORTABLE := -DNON_MATCHING -DTARGET_PORTABLE -Iinclude -O2 -w
 PORT_OBJ_DIR    := $(BUILD_DIR)/obj-portable
+
+# === Amiga m68k build (TARGET=amiga) =====================================
+#
+# The Amiga build is the full portable closure, not the compile-only
+# `portable` object list: same source closure as native-full (grown by
+# tools/decomp/grow_native.py), linked with the Amiga backend in
+# src/platform/amiga/ and the generated VA tables.
+#
+# Toolchain: the image keeps it at /opt/amiga/bin and does not always put it
+# on PATH; the absolute path is the reliable one. `:latest` has no make - use
+# `amigadev/m68k-amigaos-gcc:with-make` for make targets.
+#
+# `-D__stdcall=` makes the MSVC calling-convention spelling a no-op on m68k:
+# include/portable/com.h already defines MK4ComMethod as cdecl off-Windows,
+# and a few engine TUs still spell the pointer type directly.
+SDK ?= sdks
+# Amiga raster backend: ogles (shared GLES2 backend over ogles2.library, the
+# default when the SDK is present; it falls back to software at run time) or
+# sw (software only).
+AMIGA_RASTER ?= $(if $(wildcard $(SDK)/ogles2/SDK/lib/libogles2.a),ogles,sw)
+AMIGA_CC     := /opt/amiga/bin/m68k-amigaos-gcc
+AMIGA_GLES_CFLAGS := $(if $(filter ogles,$(AMIGA_RASTER)),-DMK4_HAVE_GLES,)
+AMIGA_CFLAGS := -DNON_MATCHING -DMK4_ARENA -DTARGET_AMIGA -DMK4_NATIVE_FULL \
+                -DMK4_AUDIO_RATE=22050u \
+                $(AMIGA_GLES_CFLAGS) \
+                -D__stdcall= \
+                -Iinclude -Isrc/platform/amiga -Isrc/platform/amiga/endian \
+                -I$(SDK)/m68k-amigaos-ahi/Developer/Include/C \
+                -I$(SDK)/PiStorm3D/SDK/minigl-shared-library/include \
+                -I$(SDK)/ogles2/SDK/include \
+                -m68040 -O2 -fomit-frame-pointer -fno-strict-aliasing \
+                -fwrapv -fno-common -w -mcrt=nix20 -MMD -MP
+
+ifeq ($(TARGET),amiga)
+CC_PORTABLE     := $(AMIGA_CC)
+CFLAGS_PORTABLE := $(AMIGA_CFLAGS)
+# The generated tables and the weak frontier live under src/platform/sdl/ but
+# are backend-neutral; include them explicitly instead of duplicating them.
+PORT_SOURCES    += $(wildcard src/platform/amiga/*.c) \
+                   $(wildcard src/platform/amiga/endian/*.c) \
+                   src/platform/sdl/native_globals.c \
+                   src/platform/sdl/native_codeptr_table.c \
+                   src/platform/sdl/engine_autostubs.c \
+                   src/platform/sdl/engine_frontier_stubs.c \
+                   src/platform/sdl/engine_render_stubs.c \
+                   src/platform/sdl/hotkey.c
+PORT_SOURCES    := $(sort $(PORT_SOURCES))
+endif
+
 PORT_C_OBJS     := $(patsubst src/%.c,$(PORT_OBJ_DIR)/%.o,$(PORT_SOURCES))
 
 portable: $(PORT_C_OBJS)
@@ -330,6 +396,138 @@ portable-check:
 	@$(CC_PORTABLE) $(CFLAGS_PORTABLE) -fsyntax-only $(SRC) \
 		&& echo "OK: $(SRC) compiles under NON_MATCHING"
 
+# === Amiga link target (TARGET=amiga) ====================================
+#
+# Mirrors native-full: the engine closure + arena + generated VA tables +
+# the weak frontier, plus the Amiga backend. Built inside the Docker image:
+#
+#   flatpak-spawn --host docker run --rm \
+#     -v "$HOST_PROJECT":/work -w /work \
+#     amigadev/m68k-amigaos-gcc:with-make make amiga
+#
+# Per-object compilation is split out so `make -j` parallelises it; the link
+# is a single m68k-amigaos-gcc call with libamiga.
+AMIGA_DIR     := $(BUILD_DIR)/amiga
+AMIGA_OBJ_DIR := $(AMIGA_DIR)/obj
+AMIGA_EXE     := $(AMIGA_DIR)/MK4
+# Workbench icon, installed beside the executable as <exe>.info
+# (made by tools/amiga/make_icon.py from a logo image kept outside the repo).
+AMIGA_ICON    := src/platform/amiga/icon/mk4.info
+# music.c stays out: it decodes Ogg inside the mixer callback, which the AHI
+# mixer Process must not do. music_amiga.c decodes on its own Process.
+AMIGA_SRCS    := $(sort $(wildcard src/platform/amiga/*.c) \
+                  $(filter-out src/platform/common/music.c, \
+                               $(wildcard src/platform/common/*.c)) \
+                  src/platform/shared/gles/mk4_gles_render.c \
+                  $(wildcard src/platform/amiga/endian/*.c) \
+                  src/portable/arena.c \
+                  src/platform/sdl/native_globals.c \
+                  src/platform/sdl/native_codeptr_table.c \
+                  src/platform/sdl/engine_crtheap.c \
+                  src/platform/sdl/engine_autostubs.c \
+                  src/platform/sdl/engine_frontier_stubs.c \
+                  src/platform/sdl/engine_render_stubs.c \
+                  src/platform/sdl/hotkey.c \
+                  $(filter-out src/engine/helper_fclose.c \
+                       $(shell grep -v '^\#' config/amiga_native_exclude.txt), \
+                     $(shell cat tools/decomp/native_full_srcs.txt)))
+AMIGA_OBJS    := $(patsubst src/%.c,$(AMIGA_OBJ_DIR)/%.o,$(AMIGA_SRCS))
+# The SDK's libogles2.a is a hunk library from a newer binutils; the image's
+# ld rejects its EXT_GNU_LOCAL (static function) entries. Link a copy without
+# them, made in the build tree (tools/amiga/hunk_strip_locals.py).
+AMIGA_GLES_LIB  := $(if $(filter ogles,$(AMIGA_RASTER)),$(AMIGA_DIR)/lib/libogles2.a,)
+AMIGA_GLES_LIBS := $(if $(AMIGA_GLES_LIB),-L$(AMIGA_DIR)/lib -logles2,)
+AMIGA_LIBS    := -lamiga -lm $(AMIGA_GLES_LIBS)
+# libnix's swapstack.o reads the `__stack` longword (main_amiga.c) and swaps
+# the task to that many bytes before main(). It is only found by the nix20
+# crt flavor, and it must be linked explicitly; the default crt omits it.
+# Probe for the Amiga target: native/matching builds must not require the
+# m68k toolchain just to parse the Makefile. The `amiga` goal is directly
+# invocable without `TARGET=amiga` (docs examples do this), so include that
+# case too; otherwise `__stack` is unused and the 4 KB Shell stack returns.
+ifneq ($(filter amiga amiga-dist,$(MAKECMDGOALS)),)
+AMIGA_SWAPSTACK := $(shell $(AMIGA_CC) -mcrt=nix20 -print-file-name=swapstack.o)
+else ifeq ($(TARGET),amiga)
+AMIGA_SWAPSTACK := $(shell $(AMIGA_CC) -mcrt=nix20 -print-file-name=swapstack.o)
+else
+AMIGA_SWAPSTACK :=
+endif
+
+# Precompiled ogles2 shader binaries, shipped in a shaders/ drawer beside the
+# executable (src/platform/amiga/shaders/README.md).
+AMIGA_SHADERS_SRC := $(if $(filter ogles,$(AMIGA_RASTER)),$(wildcard src/platform/amiga/shaders/*.v3d?),)
+AMIGA_SHADERS     := $(patsubst src/platform/amiga/shaders/%,$(AMIGA_DIR)/shaders/%,$(AMIGA_SHADERS_SRC))
+
+amiga: $(AMIGA_EXE) $(AMIGA_EXE).info $(AMIGA_SHADERS)
+$(AMIGA_DIR)/shaders/%: src/platform/amiga/shaders/%
+	@mkdir -p $(dir $@)
+	cp $< $@
+$(AMIGA_EXE).info: $(AMIGA_ICON) | $(AMIGA_DIR)
+	cp $< $@
+$(AMIGA_EXE): $(AMIGA_OBJS) $(AMIGA_SWAPSTACK) $(AMIGA_GLES_LIB) | $(AMIGA_DIR)
+	$(AMIGA_CC) -mcrt=nix20 -m68040 -o $@ $(AMIGA_OBJS) \
+		$(AMIGA_SWAPSTACK) $(AMIGA_LIBS)
+	@echo "amiga (TARGET=amiga): linked $@  [$(words $(AMIGA_OBJS)) objects]"
+
+$(AMIGA_DIR)/lib/libogles2.a: $(SDK)/ogles2/SDK/lib/libogles2.a tools/amiga/hunk_strip_locals.py
+	@mkdir -p $(dir $@)
+	python3 tools/amiga/hunk_strip_locals.py $< $@
+
+# The $VER string (src/platform/amiga/version_amiga.c) carries MK4_VERSION
+# and the build date. The stamp rebuilds that one object when either changes.
+MK4_VERSION       ?= 0.9.0
+AMIGA_VERDATE     := $(shell date +%d.%m.%Y)
+AMIGA_VERSION_OBJ := $(AMIGA_OBJ_DIR)/platform/amiga/version_amiga.o
+AMIGA_VERSION_STAMP := $(AMIGA_DIR)/.version-$(MK4_VERSION)-$(AMIGA_VERDATE)
+$(AMIGA_VERSION_STAMP): | $(AMIGA_DIR)
+	@rm -f $(AMIGA_DIR)/.version-*
+	@touch $@
+$(AMIGA_VERSION_OBJ): $(AMIGA_VERSION_STAMP)
+$(AMIGA_VERSION_OBJ): AMIGA_CFLAGS += -DMK4_VERSION='"$(MK4_VERSION)"' \
+                                      -DMK4_VERDATE='"$(AMIGA_VERDATE)"'
+
+# Release archive, run in the Docker image:
+#   make amiga-dist TARGET=amiga [MK4_VERSION=x.y.z]   (default 0.9.0)
+# -> build/dist/MK4-Amiga-<version>.lha with an MK4 drawer: the program, its
+# icon, the shaders, the user ReadMe and the licences (the GPU build links the
+# MIT ogles2 import library). Never game files or arena.bin: the
+# game builds its arena from the user's MK4.EXE.
+AMIGA_DIST_ROOT := $(BUILD_DIR)/dist
+AMIGA_DIST_DIR  := $(AMIGA_DIST_ROOT)/MK4
+AMIGA_DIST_LHA  := $(AMIGA_DIST_ROOT)/MK4-Amiga-$(MK4_VERSION).lha
+# The SDK .lha has LICENSE beside SDK/, the SDK .zip has it inside.
+AMIGA_OGLES2_LICENSE := $(firstword $(wildcard $(SDK)/ogles2/LICENSE $(SDK)/ogles2/SDK/LICENSE))
+
+amiga-dist: amiga
+	rm -rf $(AMIGA_DIST_ROOT)
+	mkdir -p $(AMIGA_DIST_DIR)
+	cp $(AMIGA_EXE) $(AMIGA_EXE).info $(AMIGA_DIST_DIR)/
+	$(if $(AMIGA_SHADERS),mkdir -p $(AMIGA_DIST_DIR)/shaders && cp $(AMIGA_SHADERS) $(AMIGA_DIST_DIR)/shaders/)
+	cp src/platform/amiga/dist/ReadMe $(AMIGA_DIST_DIR)/ReadMe
+	cp LICENSE $(AMIGA_DIST_DIR)/LICENSE
+	$(if $(AMIGA_GLES_LIB),cp $(or $(AMIGA_OGLES2_LICENSE),$(error ogles2 LICENSE not found under $(SDK)/ogles2)) $(AMIGA_DIST_DIR)/LICENSE.ogles2)
+	cd $(AMIGA_DIST_ROOT) && lha -aq $(notdir $(AMIGA_DIST_LHA)) MK4
+	@echo "amiga-dist: $(AMIGA_DIST_LHA)"
+
+# Objects depend on the raster choice: switching sw <-> ogles (which flips
+# -DMK4_HAVE_GLES) must not link objects built for the other one.
+AMIGA_RASTER_STAMP := $(AMIGA_DIR)/.raster-$(AMIGA_RASTER)
+$(AMIGA_RASTER_STAMP): | $(AMIGA_DIR)
+	@rm -f $(AMIGA_DIR)/.raster-*
+	@touch $@
+
+$(AMIGA_OBJ_DIR)/%.o: src/%.c Makefile $(AMIGA_RASTER_STAMP) | $(AMIGA_DIR)
+	@mkdir -p $(dir $@)
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -c $< -o $@
+
+$(AMIGA_DIR):
+	@mkdir -p $(AMIGA_DIR)
+
+# Header dependencies generated by -MMD. The Makefile prerequisite above also
+# rebuilds every object when the flag set changes, so the gate can never link
+# an object built with a previous configuration.
+-include $(AMIGA_OBJS:.o=.d)
+
 # === Native SDL port (TARGET=sdl) ========================================
 #
 # Desktop port: SDL2 + the PAL backend in src/platform/sdl/ (the contract in
@@ -345,7 +543,7 @@ NATIVE_CC     ?= cc
 SDL_PREFIX    ?= /opt/homebrew
 SDL_CFLAGS    ?= -I$(SDL_PREFIX)/include
 SDL_LIBS      ?= -L$(SDL_PREFIX)/lib -lSDL2
-NATIVE_EXE    := $(BUILD_DIR)/MK4.native
+NATIVE_EXE    := $(LINUX_DIR)/MK4.native
 # SDL backend + host Win32 shims + the arena loader (relocated memory model).
 # Engine objects join this list as they become portable + seam-clean.
 # Converted engine objects in MainLoopStep's closure, added as they link.
@@ -353,7 +551,11 @@ NATIVE_EXE    := $(BUILD_DIR)/MK4.native
 # (BeginFrame/GameLogicStep/DrawScene/PresentFrame/QueryMicroTimer) are weak
 # stubs in src/platform/sdl/engine_stubs.c until each real file joins here.
 NATIVE_ENGINE_SRCS := src/boot/main_loop.c
-NATIVE_SRCS   := $(wildcard src/platform/sdl/*.c) src/portable/arena.c $(NATIVE_ENGINE_SRCS)
+# Shared GLES2 raster backend (Linux SDL + Amiga ogles2). Compiled empty
+# unless NATIVE_GLES=1 / AMIGA_RASTER=ogles defines MK4_HAVE_GLES.
+GLES_SRCS     := src/platform/shared/gles/mk4_gles_render.c
+NATIVE_SRCS   := $(wildcard src/platform/sdl/*.c) $(wildcard src/platform/common/*.c) \
+                 src/portable/arena.c $(NATIVE_ENGINE_SRCS) $(GLES_SRCS)
 # Port-in-progress posture: the converted engine models a relocated pointer as
 # an int-sized arena value, so int<->pointer conversions are expected, not
 # bugs; and call sites for not-yet-declared host functions resolve at link via
@@ -362,11 +564,21 @@ NATIVE_SRCS   := $(wildcard src/platform/sdl/*.c) src/portable/arena.c $(NATIVE_
 NATIVE_PORTFLAGS := -Wno-int-conversion -Wno-incompatible-pointer-types \
                     -Wno-int-to-pointer-cast -Wno-implicit-function-declaration
 
+# GPU raster backend: default on for Linux (Mesa/EGL is available), off on
+# other hosts so the native SDL target still builds on macOS. Use
+# NATIVE_GLES=0 for a software-only Linux build.
+# Linux links GLESv2; override GLES_LIBS for a different GLES loader.
+NATIVE_GLES   ?= $(if $(filter Linux,$(shell uname -s)),1,0)
+GLES_CFLAGS   ?=
+GLES_LIBS     ?= -lGLESv2
+GLES_BUILD    := $(if $(filter 1,$(NATIVE_GLES)),-DMK4_HAVE_GLES $(GLES_CFLAGS),)
+GLES_LINK     := $(if $(filter 1,$(NATIVE_GLES)),$(GLES_LIBS),)
+
 native: $(NATIVE_EXE)
-$(NATIVE_EXE): $(NATIVE_SRCS) include/platform/pal.h include/portable/arena.h
-	@mkdir -p $(BUILD_DIR)
+$(NATIVE_EXE): $(NATIVE_SRCS) include/platform/pal.h include/platform/raster_backend.h include/portable/arena.h
+	@mkdir -p $(LINUX_DIR)
 	$(NATIVE_CC) -DNON_MATCHING -DMK4_ARENA -DTARGET_SDL -Iinclude $(SDL_CFLAGS) \
-		-O2 -Wall $(NATIVE_PORTFLAGS) $(NATIVE_SRCS) $(SDL_LIBS) -o $@
+		-O2 -Wall $(NATIVE_PORTFLAGS) $(GLES_BUILD) $(NATIVE_SRCS) $(SDL_LIBS) $(GLES_LINK) -o $@
 	@echo "native (TARGET=sdl): built $@  [skeleton: SDL backend + arena + host shims + weak engine stubs]"
 
 native-run: native
@@ -379,14 +591,27 @@ native-run: native
 # by -DMK4_NATIVE_FULL). Measures native-port surface; may not run cleanly yet
 # (hollow stubs), unlike the clean `native` smoke frame. Regenerate the file
 # list with: build/venv/bin/python tools/decomp/grow_native.py
-NATIVE_FULL_EXE  := $(BUILD_DIR)/MK4.native.full
-NATIVE_FULL_SRCS := $(wildcard src/platform/sdl/*.c) src/portable/arena.c \
-                    $(shell cat tools/decomp/native_full_srcs.txt)
-native-full:
-	@mkdir -p $(BUILD_DIR)
+NATIVE_FULL_EXE  := $(LINUX_DIR)/MK4.native.full
+NATIVE_FULL_SRCS := $(wildcard src/platform/sdl/*.c) $(wildcard src/platform/common/*.c) \
+                    src/portable/arena.c \
+                    $(GLES_SRCS) $(shell cat tools/decomp/native_full_srcs.txt)
+# Same link as the Amiga: the twin TUs in config/amiga_native_exclude.txt are
+# left out and the lifted x86 (state_handlers_lifted_*.c) defines them.
+NATIVE_FULL_SRCS := $(filter-out $(shell grep -v '^\#' config/amiga_native_exclude.txt), \
+                                 $(NATIVE_FULL_SRCS))
+native-full: linux-data
+	@mkdir -p $(LINUX_DIR)
 	$(NATIVE_CC) -DNON_MATCHING -DMK4_ARENA -DTARGET_SDL -DMK4_NATIVE_FULL -Iinclude $(SDL_CFLAGS) \
-		-O2 -w $(NATIVE_PORTFLAGS) $(NATIVE_FULL_SRCS) $(SDL_LIBS) -o $(NATIVE_FULL_EXE)
+		-O2 -w $(NATIVE_PORTFLAGS) $(GLES_BUILD) $(if $(MK4_GIT_REV),-DMK4_GIT_REV='"$(MK4_GIT_REV)"') $(NATIVE_FULL_SRCS) $(SDL_LIBS) $(GLES_LINK) -o $(NATIVE_FULL_EXE)
 	@echo "native-full: linked $(NATIVE_FULL_EXE)  [$(words $(NATIVE_FULL_SRCS)) TUs: broad engine closure + weak stub frontier]"
+
+# linux-data: the SDL game reads its files from the folder it is in, like an
+# installed game. Put arena.bin there and link the original disc files from
+# game/ (never copied or converted; game/ stays the only source).
+linux-data: $(ARENA_BLOB)
+	@mkdir -p $(LINUX_DIR)
+	@cp -u $(ARENA_BLOB) $(LINUX_DIR)/arena.bin
+	@for f in game/*; do { [ -f "$$f" ] || [ -d "$$f" ]; } && ln -sfr "$$f" $(LINUX_DIR)/; done; true
 
 # split-globals-audit: catches a global that is reached BOTH through its
 # MK4_ARENA alias and through the plain extern (a real host symbol in __DATA).
@@ -402,9 +627,9 @@ split-globals-audit: native-full
 # would in the original, it faults about 4 GB above the arena with nothing to
 # identify it. This build prints the offending VA and the source line instead.
 # Slow by design: a compare and a branch on every engine memory access.
-NATIVE_CHECK_EXE := $(BUILD_DIR)/MK4.native.check
-native-arena-check:
-	@mkdir -p $(BUILD_DIR)
+NATIVE_CHECK_EXE := $(LINUX_DIR)/MK4.native.check
+native-arena-check: linux-data
+	@mkdir -p $(LINUX_DIR)
 	$(NATIVE_CC) -DNON_MATCHING -DMK4_ARENA -DMK4_ARENA_CHECK -DTARGET_SDL \
 		-DMK4_NATIVE_FULL -Iinclude $(SDL_CFLAGS) -O1 -w $(NATIVE_PORTFLAGS) \
 		$(NATIVE_FULL_SRCS) src/portable/arena_check.c $(SDL_LIBS) -o $(NATIVE_CHECK_EXE)
@@ -416,7 +641,7 @@ native-arena-check:
 # code fits (macOS arm64 cannot, see the pointer-width-fork note). The generator
 # collects twin BODIES + arena-relative MK4_VA global aliases (so the vertex
 # arrays the triangle twins index are contiguous by construction) + a driver that
-# loads build/arena.bin, seeds a draw queue, runs FlushDrawQueue, and dumps a PPM.
+# loads build/data/arena.bin, seeds a draw queue, runs FlushDrawQueue, and dumps a PPM.
 WASM_DIR := $(BUILD_DIR)/wasm
 wasm: $(WASM_DIR)/frame.ppm
 $(WASM_DIR)/mk4_render.c: tools/decomp/gen_wasm_render.py $(ARENA_BLOB)
@@ -440,7 +665,7 @@ $(WASM_DIR)/mk4_render_sdl.c: tools/decomp/gen_wasm_render.py $(ARENA_BLOB)
 	@python3 tools/decomp/gen_wasm_render.py --sdl > $@
 $(WASM_DIR)/index.html: $(WASM_DIR)/mk4_render_sdl.c $(ARENA_BLOB)
 	emcc -O2 -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
-		--preload-file $(ARENA_BLOB)@build/arena.bin \
+		--preload-file $(ARENA_BLOB)@build/data/arena.bin \
 		-Iinclude -DNON_MATCHING -DMK4_ARENA $< -o $@
 	@echo "wasm-sdl: built $@  [open with: emrun $@]"
 
@@ -453,10 +678,10 @@ $(WASM_DIR)/index.html: $(WASM_DIR)/mk4_render_sdl.c $(ARENA_BLOB)
 # shrinking it makes the kernel refuse to exec the binary.) MK4_PTR is the
 # IDENTITY under a flat 32-bit layout, so the matching build and the 100+
 # co-exec verifications are byte-for-byte unaffected.
-#   make native-render        -> build/native/mk4_render_native (SDL2 window)
+#   make native-render        -> build/linux/render/mk4_render_native (SDL2 window)
 #   make native-render-check  -> headless frame + PPM byte-diff vs the wasm32
 #                                build (proves the seam is semantics-preserving)
-NATIVE_RENDER_DIR := $(BUILD_DIR)/native
+NATIVE_RENDER_DIR := $(LINUX_DIR)/render
 NATIVE_RENDER_EXE := $(NATIVE_RENDER_DIR)/mk4_render_native
 NATIVE_RENDER_PPM := $(NATIVE_RENDER_DIR)/mk4_ppm
 NATIVE_RENDER_CC  := $(NATIVE_CC) -O2 -Iinclude -DNON_MATCHING -DMK4_ARENA -w
@@ -495,7 +720,7 @@ native-render-check: $(NATIVE_RENDER_PPM) $(WASM_DIR)/frame.ppm
 # Rendered at 640x480 because that IS the engine's screen: the projection adds
 # the centre as 0x140/0xf0 and Helper_DrawCursor's envelope rejects x > 0x280,
 # y > 0x1e0.
-#   make native-mesh        -> build/native/mk4_mesh (SDL2 window, spinning mesh)
+#   make native-mesh        -> build/linux/render/mk4_mesh (SDL2 window, spinning mesh)
 #   make native-mesh-check  -> headless frame + PPM byte-diff vs wasm32
 NATIVE_MESH_EXE := $(NATIVE_RENDER_DIR)/mk4_mesh
 NATIVE_MESH_PPM := $(NATIVE_RENDER_DIR)/mk4_mesh_ppm
@@ -537,29 +762,29 @@ native-mesh-check: $(NATIVE_MESH_PPM) $(WASM_DIR)/mesh0.ppm
 # is a body part in its OWN local space and the per-part placement lives in the
 # scene graph (the blocks are skeleton nodes), which is the next layer to
 # convert. See tools/geo_mesh.py for the block format.
-#   make native-geo          -> build/native/scorpion.ppm (+ .png if sips exists)
+#   make native-geo          -> build/linux/render/sc_geo.ppm (+ .png if sips exists)
 #   make native-geo CHAR=sz  -> Sub-Zero instead
 CHAR ?= sc
-GEO_ASSET := $(BUILD_DIR)/assets/$(CHAR)_geo.geo
+GEO_ASSET := $(LINUX_DIR)/assets/$(CHAR)_geo.geo
 # per-CHAR names: the generated C embeds the asset path, so switching
 # characters must regenerate rather than reuse a stale binary.
 NATIVE_GEO_SRC := $(NATIVE_RENDER_DIR)/mk4_geo_$(CHAR).c
 NATIVE_GEO_PPM := $(NATIVE_RENDER_DIR)/mk4_geo_$(CHAR)
 
 $(GEO_ASSET):
-	@mkdir -p $(BUILD_DIR)/assets
+	@mkdir -p $(LINUX_DIR)/assets
 	build/venv/bin/python tools/fsys_extract.py game/FILESYS.DAT \
 		'c:\source\mk4\win\geogfx\$(CHAR)_geo.geo' $@
 
 # The menu's own texture page: a 256x256 16-bit TGA in FILESYS.DAT, which is
 # 1-5-5-5 little-endian, i.e. the engine's texture format unchanged.
-MENU_TEX := $(BUILD_DIR)/assets/menu.tga
+MENU_TEX := $(LINUX_DIR)/assets/menu.tga
 $(MENU_TEX):
-	@mkdir -p $(BUILD_DIR)/assets
+	@mkdir -p $(LINUX_DIR)/assets
 	build/venv/bin/python tools/fsys_extract.py game/FILESYS.DAT \
 		'c:\source\mk4\win\menu.tga' $@
 
-GEO_TEX := $(BUILD_DIR)/assets/$(CHAR)_tex.bin
+GEO_TEX := $(LINUX_DIR)/assets/$(CHAR)_tex.bin
 $(GEO_TEX): $(GEO_ASSET)
 	build/venv/bin/python tools/geo_decode.py $(GEO_ASSET) 0 --raw $@
 
@@ -599,9 +824,9 @@ native-geo: $(NATIVE_GEO_PPM) $(GEO_ASSET) $(GEO_TEX)
 #              -> SetViewport -> DrawScene -> FlushDrawQueue -> rasterisers
 #              -> arena framebuffer -> SDL
 native-frame-check: native-full $(ARENA_BLOB) $(MENU_TEX)
-	@MK4_SCENE=rect MK4_MAX_FRAMES=3 MK4_DUMP_PPM=$(BUILD_DIR)/native/frame.ppm \
+	@MK4_SCENE=rect MK4_MAX_FRAMES=3 MK4_DUMP_PPM=$(NATIVE_RENDER_DIR)/frame.ppm \
 		$(NATIVE_FULL_EXE) $(ARENA_BLOB) 2>&1 | grep -E "native video|non-zero" || true
-	@build/venv/bin/python -c "import sys; d=open('$(BUILD_DIR)/native/frame.ppm','rb').read(); \
+	@build/venv/bin/python -c "import sys; d=open('$(NATIVE_RENDER_DIR)/frame.ppm','rb').read(); \
 	 i=d.index(b'255\n')+4; px=d[i:]; nz=sum(1 for k in range(0,len(px),3) if px[k:k+3]!=b'\0\0\0'); \
 	 print('native-frame-check: %d non-zero pixels' % nz); sys.exit(0 if nz > 1000 else 1)"
 
@@ -612,9 +837,9 @@ native-frame-check: native-full $(ARENA_BLOB) $(MENU_TEX)
 # alias model (a wrong width, a lost adjacency) shows up immediately.
 native-char-check: native-full $(GEO_ASSET) $(GEO_TEX) native-geo
 	@MK4_SCENE=$(GEO_ASSET) MK4_MAX_FRAMES=1 \
-		MK4_DUMP_PPM=$(BUILD_DIR)/native/char_native.ppm \
+		MK4_DUMP_PPM=$(NATIVE_RENDER_DIR)/char_native.ppm \
 		$(NATIVE_FULL_EXE) $(ARENA_BLOB) 2>&1 | grep -E "scene:|non-zero" || true
-	@cmp $(BUILD_DIR)/native/char_native.ppm $(NATIVE_RENDER_DIR)/$(CHAR)_geo.ppm \
+	@cmp $(NATIVE_RENDER_DIR)/char_native.ppm $(NATIVE_RENDER_DIR)/$(CHAR)_geo.ppm \
 		&& echo "native-char-check: OK - native-full's frame is BYTE-IDENTICAL to the verified bundle" \
 		|| (echo "native-char-check: MISMATCH"; exit 1)
 
@@ -623,17 +848,58 @@ native-char-check: native-full $(GEO_ASSET) $(GEO_TEX) native-geo
 # Extract the original mapped image into a flat blob, then exercise the
 # MK4_VA / MK4_NODE seam against it with a host-native test (pure C, no
 # Win32 / no asm - runs directly, no Wine).
-ARENA_BLOB := $(BUILD_DIR)/arena.bin
 HOST_CC    := cc
 
 arena-blob: $(ARENA_BLOB)
 $(ARENA_BLOB): $(ORIGINAL_EXE) tools/decomp/extract_arena.py
+	@mkdir -p $(DATA_DIR)
 	@python3 tools/decomp/extract_arena.py $(ORIGINAL_EXE) $@
 
 arena-test: $(ARENA_BLOB)
+	@mkdir -p $(TEST_DIR)
 	@$(HOST_CC) -DMK4_ARENA -DNON_MATCHING -Iinclude -O2 -Wall \
-		tools/portable/test_arena.c src/portable/arena.c -o $(BUILD_DIR)/test_arena
-	@$(BUILD_DIR)/test_arena $(ARENA_BLOB)
+		tools/portable/test_arena.c src/portable/arena.c -o $(TEST_DIR)/test_arena
+	@$(TEST_DIR)/test_arena $(ARENA_BLOB)
+
+# audio-test: DirectSound shim + mixer, driven by raw vtable slot calls. The
+# shim's vtable slots are 4 bytes apiece, so this must be a 32-bit build, like
+# the SDL game: run it through tools/docker/sdl/run.sh on a 64-bit host.
+audio-test:
+	@mkdir -p $(TEST_DIR)
+	@$(NATIVE_CC) -Wall -Iinclude tools/portable/test_dsound_shim.c \
+		src/platform/common/audio_mixer.c src/platform/common/dsound_shim.c \
+		-lm -o $(TEST_DIR)/test_dsound_shim
+	@$(TEST_DIR)/test_dsound_shim
+
+# music-test: optional Ogg music + the mixer stream; missing/garbage files must
+# be refused quietly. Uses game/Music/Track02.ogg when it exists.
+music-test:
+	@mkdir -p $(TEST_DIR)
+	@$(NATIVE_CC) -w -Iinclude tools/portable/test_music.c \
+		src/platform/common/audio_mixer.c src/platform/common/music.c \
+		src/platform/common/music_decoder.c \
+		-lm -o $(TEST_DIR)/test_music
+	@$(TEST_DIR)/test_music
+
+# audio-engine-test: the engine-side audio port (DSound_Init level table,
+# sound load/play/stop, voice queue, ADPCM) over the shim, on the real arena.
+audio-engine-test: $(ARENA_BLOB)
+	@mkdir -p $(TEST_DIR)
+	@$(NATIVE_CC) -DNON_MATCHING -DMK4_ARENA -w -Iinclude tools/portable/test_engine_audio.c \
+		src/portable/arena.c src/platform/common/audio_mixer.c \
+		src/platform/common/dsound_shim.c src/platform/common/engine_audio.c \
+		src/platform/common/music.c src/platform/common/music_decoder.c \
+		-lm -o $(TEST_DIR)/test_engine_audio
+	@$(TEST_DIR)/test_engine_audio
+
+# ecm-test: the cinematics decoder (EDL Huffman + MPC checks) over every
+# group of every .ECM in game/, three of them against the original decoder's
+# output. Skipped when the movie files are not there.
+ecm-test:
+	@mkdir -p $(TEST_DIR)
+	@$(HOST_CC) -DNON_MATCHING -DMK4_ARENA -O2 -Wall -Iinclude tools/portable/test_ecm.c \
+		src/engine/ecm.c src/engine/ecm_decode_frame_huffman.c -o $(TEST_DIR)/test_ecm
+	@$(TEST_DIR)/test_ecm game
 
 # === Diff / progress =====================================================
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disassemble a function's ORIGINAL bytes straight out of build/arena.bin.
+"""Disassemble a function's ORIGINAL bytes straight out of build/data/arena.bin.
 
 The arena blob is the original mapped image, so this is ground truth for
 "what does the original actually do" - the reference when a Ghidra twin is

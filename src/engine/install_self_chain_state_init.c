@@ -120,6 +120,54 @@ extern unsigned int g_fightAxisPosY;
 extern unsigned int g_dispatchCopyField;
 extern void QuadPackedInstallSelfChain(void);
 
+#ifdef NON_MATCHING
+#include "portable/mem_model.h"
+#include "portable/code_va.h"
+
+extern void QuadPackedInstallSelfChain(void);
+
+/* 0x43f2c0. A wait state (see InstallSelfChainEsi). The first call saves
+ * the owner (0x542058 -> 0x535cf8), points the queue cursor pair at the
+ * record 0x4e55f8 with 0x537e9c, sets the step 0x542084 = 0x32666 and the
+ * threshold 0x542088 = 0x7ae, installs itself, queues a resume entry,
+ * runs QuadPackedInstallSelfChain (0x48aa20) and pauses. The resume call restores the two phase words
+ * from the controller (+0x64/+0x68) and hands over to the dispatcher. */
+#define SI_NODE(off)  MK4_NODE_AT(unsigned int, *MK4_VA(unsigned int, 0x542060u), (off))
+
+void InstallSelfChainStateInit(void)
+{
+    unsigned int resumed = SI_NODE(0x84);
+    unsigned int q;
+
+    SI_NODE(0x84) = 0;
+    if (resumed != 0) {
+        *MK4_VA(unsigned int, 0x542054u) = SI_NODE(0x64);
+        *MK4_VA(unsigned int, 0x542058u) = SI_NODE(0x68);
+        StackPopDispatchTagged();
+        return;
+    }
+
+    *MK4_VA(unsigned int, 0x54207cu) = 0;
+    *MK4_VA(unsigned int, 0x535cf8u) = *MK4_VA(unsigned int, 0x542058u);
+    *MK4_VA(unsigned int, 0x542054u) = *MK4_VA(unsigned int, 0x537e9cu);
+    *MK4_VA(unsigned int, 0x542058u) = 0x4e55f8u >> 2;
+    *MK4_VA(unsigned int, 0x542088u) = 0x7ae;
+    *MK4_VA(unsigned int, 0x542084u) = 0x32666;
+    SI_NODE(0x08) = MK4_CODE_VA(InstallSelfChainStateInit);
+    SI_NODE(0x84) = 1;
+
+    /* queue entry: tag 0x01 in the top byte, this function's VA below */
+    q = SI_NODE(0x04);
+    *MK4_VA(unsigned int, 0x542044u) = q;
+    *MK4_NODE(unsigned int, q) = 0x01000000u + MK4_CODE_VA(InstallSelfChainStateInit);
+    *MK4_VA(unsigned int, 0x542044u) = q + 1;
+    SI_NODE(0x04) = q + 1;
+
+    SI_NODE(0x84) = 0;
+    QuadPackedInstallSelfChain();
+    *MK4_VA(unsigned int, 0x541e6cu) = 1;
+}
+#else
 __declspec(naked) void InstallSelfChainStateInit(void) {
     __asm {
         mov     eax, dword ptr [g_baseSel]
@@ -167,3 +215,4 @@ __declspec(naked) void InstallSelfChainStateInit(void) {
         ret
     }
 }
+#endif

@@ -19,9 +19,9 @@
 #include "portable/code_va.h"
 #define g_currentNodeIdx (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
 #define g_framePauseFlag (*(unsigned int *)MK4_VA(unsigned int, 0x541e6cu))
-#define g_tickByteFlag (*(unsigned int *)MK4_VA(unsigned int, 0x543720u))
+#define g_tickByteFlag (*(unsigned char *)MK4_VA(unsigned char, 0x543720u))   /* a byte */
 #define g_tickCurConfig (*(unsigned int *)MK4_VA(unsigned int, 0xab4e2cu))
-#define g_tickCurMask (*(unsigned int *)MK4_VA(unsigned int, 0xab4e20u))
+#define g_tickCurMask (*(unsigned short *)MK4_VA(unsigned short, 0xab4e20u))   /* a 16-bit word */
 #define g_tickDecay (*(unsigned int *)MK4_VA(unsigned int, 0xab4e64u))
 #define g_tickFlagF (*(unsigned int *)MK4_VA(unsigned int, 0x52aac4u))
 #define g_tickFlagV (*(unsigned int *)MK4_VA(unsigned int, 0x541ec0u))

@@ -6,6 +6,12 @@
 # known-wrong twins. Re-validate with verify_coexec before ever removing a
 # name here. One function name per line; '#' comments allowed.
 #
+# WP 7.57 (2026-11-23): every name below now has a hand-written portable twin
+# that matches the x86 under tools/amiga/difftest/twin_audit.py (or, for the
+# argument-taking RangeClampThree / ThreeChanPackClamp, by inspection;
+# BillboardSheetDualEmit by runtime only). The names stay listed so
+# ghidra_inject.py never overwrites those twins with the wrong decompile.
+#
 # Reverted across the 2026-06-09 audit (void + non-void sweeps):
 BillboardSheetDualEmit
 # Reverted in the 2026-06-11 corpus sweep (~750/1054 twins; large Ghidra

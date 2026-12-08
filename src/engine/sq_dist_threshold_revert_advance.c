@@ -132,62 +132,98 @@ extern unsigned int g_dispatchVar31;
 extern unsigned int g_dispatchTab63;
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void SqDistThresholdRevertAdvance(void)
+#include "portable/mem_model.h"
 
+#define SQ_PENDING_NODE (*(unsigned int *)MK4_VA(unsigned int, 0x54204cu))
+#define SQ_SIDE_SLOT    (*(unsigned int *)MK4_VA(unsigned int, 0x542050u))
+#define SQ_P1_NODE      (*(unsigned int *)MK4_VA(unsigned int, 0x538158u))
+#define SQ_RANGE_LIMIT  (*(int *)MK4_VA(int, 0x53a180u))
+#define SQ_SCRATCH_6C   (*(int *)MK4_VA(int, 0x54206cu))
+#define SQ_SCRATCH_70   (*(int *)MK4_VA(int, 0x542070u))
+#define SQ_SCRATCH_74   (*(int *)MK4_VA(int, 0x542074u))
+#define SQ_SCRATCH_78   (*(int *)MK4_VA(int, 0x542078u))
+#define SQ_SCRATCH_7C   (*(int *)MK4_VA(int, 0x54207cu))
+#define SQ_SCRATCH_94   (*(unsigned int *)MK4_VA(unsigned int, 0x542094u))
+
+/* Last in-bounds position and radius squared, one record per side:
+ * P1 at 0x543554 (r^2), 0x543558 (z), 0x543560 (x); P2 at 0x543580 (x),
+ * 0x543584 (z), 0x543588 (r^2). */
+#define SQ_P1_R2 (*(int *)MK4_VA(int, 0x543554u))
+#define SQ_P1_Z  (*(int *)MK4_VA(int, 0x543558u))
+#define SQ_P1_X  (*(int *)MK4_VA(int, 0x543560u))
+#define SQ_P2_X  (*(int *)MK4_VA(int, 0x543580u))
+#define SQ_P2_Z  (*(int *)MK4_VA(int, 0x543584u))
+#define SQ_P2_R2 (*(int *)MK4_VA(int, 0x543588u))
+
+/* Mul10Tail: 16.16 fixed-point multiply (this file still carries the
+ * naked-era void prototype, so it keeps a local copy). */
+static int sq_mul16(int a, int b)
 {
-  int iVar1;
-  int iVar2;
-  
-  iVar1 = g_dualC * 4;
-  g_walkCallback = MK4_NODE_AT(undefined4, g_dualC, 0x54);
-  g_eventQueueCurrent = *(undefined4 *)(iVar1 + 0x5c);
-  g_chainAccumCur = g_walkCallback;
-  g_eventQueueNotMask = g_eventQueueCurrent;
-  g_walkCallback = Mul10Tail(g_walkCallback,g_walkCallback);
-  iVar2 = Mul10Tail(g_eventQueueCurrent,g_eventQueueCurrent);
-  g_walkCallback = g_walkCallback + iVar2;
-  MK4_NODE_AT(int, g_dualD, 0) = g_walkCallback;
-  if (g_walkCallback < g_rangeSqLimit) {
-    if (g_dualC == g_player1NodeIdx) {
-      g_dispatchVar32 = *(undefined4 *)(iVar1 + 0x5c);
-      g_dispatchTab64 = g_walkCallback;
-      g_installCountdownVar2 = *(undefined4 *)(iVar1 + 0x54);
+    return (int)(((long long)a * (long long)b) >> 16);
+}
+
+/* The arena wall. The fighter in 0x54204c may move freely while its x^2+z^2
+ * is below the stage limit (radius^2 from the per-arena table, see
+ * FourGlobalsEqualFInitTail); inside, its position is saved every tick. At
+ * or beyond the limit, a step that would take it further out restores the
+ * saved position and, unless node +0x40 bit 7 is set, stops its x/z
+ * velocity. The radius^2 is also published through the side slot in
+ * 0x542050 for PositionClampCluster. */
+void SqDistThresholdRevertAdvance(void)
+{
+    unsigned int node = SQ_PENDING_NODE;
+    int x = MK4_NODE_AT(int, node, 0x54);
+    int z = MK4_NODE_AT(int, node, 0x5c);
+    int r2, limit, nx, nz, nr2;
+
+    SQ_SCRATCH_70 = z;
+    SQ_SCRATCH_78 = x;
+    SQ_SCRATCH_7C = z;
+    r2 = sq_mul16(x, x) + sq_mul16(z, z);
+    SQ_SCRATCH_6C = r2;
+    MK4_NODE_AT(int, SQ_SIDE_SLOT, 0) = r2;
+
+    limit = SQ_RANGE_LIMIT;
+    SQ_SCRATCH_70 = limit;
+    if (r2 < limit) {
+        if (SQ_PENDING_NODE == SQ_P1_NODE) {
+            SQ_P1_X = x;
+            SQ_P1_Z = z;
+            SQ_P1_R2 = r2;
+        } else {
+            SQ_P2_X = x;
+            SQ_P2_Z = z;
+            SQ_P2_R2 = r2;
+        }
+        return;
     }
-    else {
-      g_dispatchVar31 = *(undefined4 *)(iVar1 + 0x5c);
-      g_dispatchTab63 = g_walkCallback;
-      g_installCountdownVar = *(undefined4 *)(iVar1 + 0x54);
+
+    /* At the wall: would this tick's velocity take it further out? */
+    SQ_SCRATCH_74 = MK4_NODE_AT(int, node, 0x6c);
+    SQ_SCRATCH_78 = MK4_NODE_AT(int, node, 0x74);
+    nx = (int)((unsigned int)x + (unsigned int)SQ_SCRATCH_74);
+    nz = (int)((unsigned int)z + (unsigned int)SQ_SCRATCH_78);
+    SQ_SCRATCH_70 = nz;
+    nr2 = sq_mul16(nx, nx);
+    SQ_SCRATCH_7C = nr2;
+    nr2 += sq_mul16(nz, nz);
+    SQ_SCRATCH_70 = nr2;
+    if (nr2 <= r2)
+        return;
+
+    if (SQ_PENDING_NODE == SQ_P1_NODE) {
+        MK4_NODE_AT(int, node, 0x54) = SQ_P1_X;
+        MK4_NODE_AT(int, node, 0x5c) = SQ_P1_Z;
+    } else {
+        MK4_NODE_AT(int, node, 0x54) = SQ_P2_X;
+        MK4_NODE_AT(int, node, 0x5c) = SQ_P2_Z;
     }
-    if (g_walkCallback < g_rangeSqLimit) {
-      g_eventQueueCurrent = g_rangeSqLimit;
-      return;
+    SQ_SCRATCH_74 = MK4_NODE_AT(int, node, 0x40);
+    SQ_SCRATCH_94 = (unsigned int)SQ_SCRATCH_74 & 0x80u;
+    if (SQ_SCRATCH_94 == 0) {
+        MK4_NODE_AT(int, node, 0x6c) = 0;
+        MK4_NODE_AT(int, node, 0x74) = 0;
     }
-  }
-  g_eventQueueWorkType = *(uint *)(iVar1 + 0x6c);
-  g_chainAccumCur = *(int *)(iVar1 + 0x74);
-  g_eventQueueNotMask = *(int *)(iVar1 + 0x54) + g_eventQueueWorkType;
-  g_eventQueueCurrent = *(int *)(iVar1 + 0x5c) + g_chainAccumCur;
-  g_eventQueueNotMask = Mul10Tail(g_eventQueueNotMask,g_eventQueueNotMask);
-  iVar2 = Mul10Tail(g_eventQueueCurrent,g_eventQueueCurrent);
-  g_eventQueueCurrent = iVar2 + g_eventQueueNotMask;
-  if (g_walkCallback < g_eventQueueCurrent) {
-    if (g_dualC == g_player1NodeIdx) {
-      *(undefined4 *)(iVar1 + 0x54) = g_installCountdownVar2;
-      *(undefined4 *)(iVar1 + 0x5c) = g_dispatchVar32;
-    }
-    else {
-      *(undefined4 *)(iVar1 + 0x54) = g_installCountdownVar;
-      *(undefined4 *)(iVar1 + 0x5c) = g_dispatchVar31;
-    }
-    g_eventQueueWorkType = *(uint *)(iVar1 + 0x40);
-    g_xformScratch94 = g_eventQueueWorkType & 0x80;
-    if (g_xformScratch94 == 0) {
-      *(undefined4 *)(iVar1 + 0x6c) = 0;
-      *(undefined4 *)(iVar1 + 0x74) = 0;
-    }
-  }
-  return;
 }
 #else
 __declspec(naked) void SqDistThresholdRevertAdvance(void) {

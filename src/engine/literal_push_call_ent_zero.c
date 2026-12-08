@@ -22,7 +22,11 @@ extern unsigned int g_currentNodeIdx;
 #ifndef MK4_ARENA   /* aliased below for the relocated targets */
 extern void *g_dispatchSave1314;
 #endif
+#ifdef MK4_ARENA
+extern void Cascade5StageInit(int va);   /* takes a VA: it uses va >> 2 as a node */
+#else
 extern int Cascade5StageInit(void *);
+#endif
 #ifndef MK4_ARENA   /* aliased below for the relocated targets */
 extern int g_dispatchSave406;
 #endif
@@ -39,7 +43,15 @@ extern int g_dispatchSave406;
 #endif
 
 void LiteralPushCallEntZero(void) {
+#ifdef MK4_ARENA   /* VA of g_dispatchSave406, not its host address */
+    g_xformEntityIdx = 0x500d4cu >> 2;
+#else
     g_xformEntityIdx = ((unsigned int)&g_dispatchSave406) >> 2;
+#endif
     g_walkCallback = (void (*)(void))0;
+#ifdef MK4_ARENA
+    Cascade5StageInit(0x4ef1f8);          /* VA of g_dispatchSave1314 */
+#else
     Cascade5StageInit(&g_dispatchSave1314);
+#endif
 }

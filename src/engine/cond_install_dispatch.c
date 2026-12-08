@@ -43,13 +43,21 @@ extern void ScaledOr4Jmp(void);
 extern void func_00476e90(void);
 extern void ScaledAndFBJmp(void);
 extern void Helper_TickAlt(void);
+#ifdef NON_MATCHING
+/* The walk callback slot holds a code VA, not a host function pointer. */
+#include "portable/code_va.h"
+#endif
 
 /* @addr 0x00476e20 */
 void CondInstallDispatch_00476e20(void) {
     unsigned int cb = ((ScenegraphNode *)MK4_PTR((g_currentNodeIdx * 4)))->alloc_work_type;
     g_walkCallback = (void(*)(void))cb;
     if (cb) {
+#ifdef NON_MATCHING
+        g_walkCallback = MK4_CODE_VA(ScaledOr4Jmp);
+#else
         g_walkCallback = ScaledOr4Jmp;
+#endif
         Helper_TickAlt();
         if (g_framePauseFlag) return;
     }
@@ -61,7 +69,11 @@ void CondInstallDispatch_00476ed0(void) {
     unsigned int cb = ((ScenegraphNode *)MK4_PTR((g_currentNodeIdx * 4)))->alloc_work_type;
     g_walkCallback = (void(*)(void))cb;
     if (cb) {
+#ifdef NON_MATCHING
+        g_walkCallback = 0x00476e90u   /* lifted, no C twin yet */;
+#else
         g_walkCallback = func_00476e90;
+#endif
         Helper_TickAlt();
         if (g_framePauseFlag) return;
     }
@@ -73,7 +85,11 @@ void CondInstallDispatch_00477000(void) {
     unsigned int cb = ((ScenegraphNode *)MK4_PTR((g_currentNodeIdx * 4)))->alloc_work_type;
     g_walkCallback = (void(*)(void))cb;
     if (cb) {
+#ifdef NON_MATCHING
+        g_walkCallback = MK4_CODE_VA(ScaledAndFBJmp);
+#else
         g_walkCallback = ScaledAndFBJmp;
+#endif
         Helper_TickAlt();
         if (g_framePauseFlag) return;
     }

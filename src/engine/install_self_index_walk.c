@@ -177,12 +177,14 @@ extern void Thunk_ScaledNeg1SetPause(void);
  * g_dispatchSave946 (VA 0x4e7528, packed base VA>>2, 5-dword stride): each entry
  * gives a callback index (signed; <0 -> Thunk_ScaledNeg1SetPause + return), call
  * it (indirect -> MK4_ResolveCode), and on a non-zero +0x10 field install self
- * (store &InstallSelfIndexWalk into node.+8) and pause. Else resume the walk at
+ * (store its code VA into node.+8) and pause. Else resume the walk at
  * g_eventQueueEnd+5. */
+#include "portable/code_va.h"
+
 void InstallSelfIndexWalk(void)
 {
     unsigned int base = g_baseSel;
-    unsigned int self = (unsigned int)(unsigned long)InstallSelfIndexWalk;
+    unsigned int self = MK4_CODE_VA(InstallSelfIndexWalk);   /* a code VA, not a host pointer */
     unsigned int v, e, c;
 
     v = MK4_NODE_AT(unsigned int, base, 0x84);

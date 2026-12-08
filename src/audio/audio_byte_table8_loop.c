@@ -124,10 +124,25 @@ extern unsigned int g_fightAxisPosY;
 extern unsigned int g_byteTab_004f3c20;
 extern unsigned int g_audioMixerKnob;
 extern unsigned int g_audioMixerKnob2;
+#ifndef NON_MATCHING
 extern void GuardedSetupCallTailJmp(void);
 extern void Helper_Sprintf(void);
 extern void MStackPush2ChainLLInsert(void);
+#endif
 
+#ifdef NON_MATCHING
+#include "game/char_select_lines.h"
+
+/* 0x4a7f50. Rebuilds the eight lines of the team select screen (table at
+ * 0x4f3c20); lines 3 and 4 show each team's prompt. */
+void CharSelect_Team(void)
+{
+    static const unsigned int team1[3] = { 0x4f43f4u, 0x4f43dcu, 0x4f43ccu };
+    static const unsigned int team2[3] = { 0x4f4434u, 0x4f441cu, 0x4f440cu };
+
+    CharSelectRebuildPlayers(0x4f3c20u, 8, team1, team2);
+}
+#else
 __declspec(naked) void CharSelect_Team(void)
 {
     __asm
@@ -217,3 +232,4 @@ __declspec(naked) void CharSelect_Team(void)
         ret
     }
 }
+#endif

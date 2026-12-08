@@ -156,8 +156,8 @@ void AudioStateRemap(void)
 
     g_charP1 = v;
     if (g_gate541dd4 != 0
-        && (*MK4_VA(unsigned char, 0x4d50a4u) & 0x20u) == 0
-        && (*MK4_VA(unsigned char, 0x4d50a8u) & 4u) == 0) {
+        && (*MK4_VA(unsigned int, 0x4d50a4u) & 0x20u) == 0     /* low-byte bits */
+        && (*MK4_VA(unsigned int, 0x4d50a8u) & 4u) == 0) {
         if (*MK4_VA(unsigned char, 0x543724u) != 0 && v == 6
             && *MK4_VA(unsigned char, 0x543728u) == 0) {
             v = 0xf;

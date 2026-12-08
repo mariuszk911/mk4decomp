@@ -6,7 +6,7 @@
  * process saw at `va`.
  *
  * Build + run via `make arena-test` (compiles with the host C compiler
- * under -DMK4_ARENA, loads build/arena.bin).
+ * under -DMK4_ARENA, loads build/data/arena.bin).
  */
 #define MK4_ARENA 1
 #include "portable/arena.h"
@@ -26,7 +26,7 @@ static void check(int cond, const char *what)
 
 int main(int argc, char **argv)
 {
-    const char *blob = (argc > 1) ? argv[1] : "build/arena.bin";
+    const char *blob = (argc > 1) ? argv[1] : "build/data/arena.bin";
     unsigned char *mz;
     unsigned pe_off;
     unsigned char *pe;

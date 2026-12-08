@@ -36,7 +36,7 @@ extern unsigned int g_audioStateMask50b8;
  * dword at 0x4d50b4. The fall-through returns pad bit 6. */
 int InputPollFlagBitsHalf(void)
 {
-    unsigned char c = *MK4_VA(unsigned char, 0x4d50b8u);
+    unsigned char c = (unsigned char)*MK4_VA(unsigned int, 0x4d50b8u);   /* low byte of the u32 */
     unsigned int  v = *MK4_VA(unsigned int, 0x4d50b4u);
 
     if (c & 0x20)      return 1;

@@ -1,0 +1,1443 @@
+# Typed arena/static-data fixups for the Amiga BE build.
+#
+# Only scalars and pointers belong here. Strings and byte arrays must stay
+# byte-identical. The generator and the runtime fixer both read this file (the
+# runtime fixer uses the generated be_fixups.h), so this is the single source
+# of truth.
+#
+# width: u16 or u32. u8/s8 need no entry (no byte swap).
+# Each entry covers `count` consecutive elements at `va`.
+#
+# `exclude` suppresses a fixup that a lower-priority source (a typed global
+# seed or a narrow global) would otherwise generate for that VA. Use it for
+# misidentified globals that are really byte data, e.g. the "PLAYER 1" text
+# at 0x004d55e8: swapping its first word turned P-L-A-Y into Y-A-L-P.
+exclude:
+  - 0x004d55e8
+  - 0x004d55f8
+  # More string literals the seed scan typed as u32 (2026-11-13). Swapped,
+  # "%d" became "\0\0d%": the hit-counter text (Sprintf2WaySelect) came out
+  # empty, StrLen 0 made MStackPush3LinkedListZeroWalk take the whole spare
+  # node chain and the game froze in the fight. "ON" (menu option between
+  # "DE" and "OFF"), the fopen mode "wb" and the CRT "..." had the same fate.
+  # Found by the string scan (2026-11-13): two more NUL-terminated literals
+  # the width trace typed as "pointer" because code pushes their ADDRESS as a
+  # text argument: "OFF" (FormatMenuItemsAndDraw, Menu_FillOptionValues) and the
+  # format string "%ld" (Helper_GSM_VS, _Tournament, _Config).
+  - 0x004f42dc
+  - 0x004f6164
+  - 0x004d2f04
+  - 0x004d56d0
+  - 0x004f42d8
+  - 0x004f47bc
+  # The costume-variant table at 0x004d5718 is 18 four-byte rows read with
+  # `movsx byte [row + ch*4 + 0x4d5718]` (DownloadPlayerChar). The width
+  # trace typed rows 12..17 as u32 (one range with the real scalars that
+  # start at 0x004d5760), so characters 12+ read a swapped byte.
+  - 0x004d5748
+  - 0x004d574c
+  - 0x004d5750
+  - 0x004d5754
+  - 0x004d5758
+  - 0x004d575c
+  # g_gtPlayerEnabled is a byte flag: every x86 access is `mov byte [..]`
+  # (set at 0x420e00/0x4a2dc8, cleared at 0x418dbd, tested at 0x41fecb..).
+  # The trace typed it u32 from game_tick.c's `unsigned int` read, so the
+  # native byte set landed in the BE high byte and the lifted clear (low
+  # byte of the cell) could no longer clear it.
+  - 0x004d5714
+  # More static byte variables the generator typed u32 (`fill`/`numeric`
+  # runs): the x86 only ever accesses them as `byte [va]` (scan of every
+  # absolute memory operand in .text against be_fixups.h, 2026-11-22).
+  # Swapped, native byte readers saw 0 at the VA: FlagThunk4EntryDispatcher
+  # (0x4f360c, PC value 1) always returned early.
+  - 0x004d50d8
+  - 0x004f3238
+  - 0x004f360c
+  - 0x004f3610
+  - 0x004f3614
+  - 0x004f3618
+  - 0x004f4790
+  - 0x004f4b4c
+  - 0x00522bb4
+  # Main-menu mode table at 0x4f3080: ten 0x1c records {nav bytes up/down,
+  # handler u32, slot id byte, text, x, y, colour}. The x86 reads the nav
+  # bytes (DualBitFlagAudioChain) and the slot id (ScaledAudioDualShuffle,
+  # VoiceMixerTickDispatch, VoiceTableInit) as bytes; swapped as u32, every
+  # slot id read 0 (the highlight stayed on one node) and rows 4+ lost their
+  # down link (PRACTICE wrapped to ARCADE, EXIT GAME unreachable).
+  - 0x004f3080
+  - 0x004f3088
+  - 0x004f309c
+  - 0x004f30a4
+  - 0x004f30b8
+  - 0x004f30c0
+  - 0x004f30d4
+  - 0x004f30dc
+  - 0x004f30f0
+  - 0x004f30f8
+  - 0x004f310c
+  - 0x004f3114
+  - 0x004f3128
+  - 0x004f3130
+  - 0x004f3144
+  - 0x004f314c
+  - 0x004f3160
+  - 0x004f3168
+  - 0x004f317c
+  - 0x004f3184
+  # Option-menu tables walked by the shared menu engine
+  # (AudioState50b4BitDispatcher 0x4a32c0: up/down nav bytes at D + sel*0x24;
+  # ScaledByteIdxDualCopy 0x4a3260: slot id byte at D + sel*0x24 + 0x10).
+  # Descriptors D: 0x4f3250 (10 rows), 0x4f3830 (6), 0x4f3930 (7), 0x4f3b38
+  # (6), 0x4f3c10 (8), 0x4f3e28 (5). Every x86 access to these two fields,
+  # including the screens' pointer walkers, is a byte; swapped as u32 the
+  # highlight and up/down navigation of those screens broke like the main
+  # menu's did.
+  - 0x004f3250
+  - 0x004f3260
+  - 0x004f3274
+  - 0x004f3284
+  - 0x004f3298
+  - 0x004f32a8
+  - 0x004f32bc
+  - 0x004f32cc
+  - 0x004f32e0
+  - 0x004f32f0
+  - 0x004f3304
+  - 0x004f3314
+  - 0x004f3328
+  - 0x004f3338
+  - 0x004f334c
+  - 0x004f335c
+  - 0x004f3370
+  - 0x004f3380
+  - 0x004f3394
+  - 0x004f33a4
+  - 0x004f3830
+  - 0x004f3840
+  - 0x004f3854
+  - 0x004f3864
+  - 0x004f3878
+  - 0x004f3888
+  - 0x004f389c
+  - 0x004f38ac
+  - 0x004f38c0
+  - 0x004f38d0
+  - 0x004f38e4
+  - 0x004f38f4
+  - 0x004f3930
+  - 0x004f3940
+  - 0x004f3954
+  - 0x004f3964
+  - 0x004f3978
+  - 0x004f3988
+  - 0x004f399c
+  - 0x004f39ac
+  - 0x004f39c0
+  - 0x004f39d0
+  - 0x004f39e4
+  - 0x004f39f4
+  - 0x004f3a08
+  - 0x004f3a18
+  - 0x004f3b38
+  - 0x004f3b48
+  - 0x004f3b5c
+  - 0x004f3b6c
+  - 0x004f3b80
+  - 0x004f3b90
+  - 0x004f3ba4
+  - 0x004f3bb4
+  - 0x004f3bc8
+  - 0x004f3bd8
+  - 0x004f3bec
+  - 0x004f3bfc
+  - 0x004f3c10
+  - 0x004f3c20
+  - 0x004f3c34
+  - 0x004f3c44
+  - 0x004f3c58
+  - 0x004f3c68
+  - 0x004f3c7c
+  - 0x004f3c8c
+  - 0x004f3ca0
+  - 0x004f3cb0
+  - 0x004f3cc4
+  - 0x004f3cd4
+  - 0x004f3ce8
+  - 0x004f3cf8
+  - 0x004f3d0c
+  - 0x004f3d1c
+  # 0x4f3d70 (5 rows, SELECT TEAMS / YOUR TEAM, team flow): same layout;
+  # nav bytes read by 0x4a8ca0's walker, slot bytes by CharSelect_1v1
+  # (movsx byte [esi + 0x4f3d80] at 0x4a8980/0x4a8a4c). Row 0 is not swapped.
+  - 0x004f3d94
+  - 0x004f3da4
+  - 0x004f3db8
+  - 0x004f3dc8
+  - 0x004f3ddc
+  - 0x004f3dec
+  - 0x004f3e00
+  - 0x004f3e10
+  # "CPU\0" at 0x4f4078 (entry 0 of the HUMAN/CPU/PLAYER n string pointer
+  # table 0x4f3a30): a string, read as bytes by Helper_Sprintf ("TEAM 2 SIZE
+  # %s" in CharSelect_TeamSize 0x4a76e0); swapped it reads as "".
+  - 0x004f4078
+  # Three-letter strings whose bytes look like an in-range VA, so the width
+  # scan took them for pointers (u32): "YES\0" 0x4d2398 (0x534559; entry of
+  # the "Sure ?" confirm table at 0x4f35d8), "kai\0" 0x4f41d4 and "jax\0"
+  # 0x4f41c8 (entries of the fighter-name table 0x4f31d8, read as strings
+  # by 0x4a3174 in the PRACTICE screen code).
+  - 0x004d2398
+  - 0x004f41c8
+  - 0x004f41d4
+  - 0x004f3e28
+  - 0x004f3e38
+  - 0x004f3e4c
+  - 0x004f3e5c
+  - 0x004f3e70
+  - 0x004f3e80
+  - 0x004f3e94
+  - 0x004f3ea4
+  - 0x004f3eb8
+  - 0x004f3ec8
+  # Byte tables: 0x4f3ac8 (16 bytes, movsx byte [x + 0x4f3ac8] in
+  # AudioMode2BankSetup, Match_ChampionScreen, PendingMatch_FiveTableWalkInit
+  # and MarkSlot) and 0x4f3f28 (21 bytes ending in the 0xff at 0x4f3f3c, plus
+  # three pad bytes; MarkSlot byte writes, Config_Snapshot/RestoreGlobals copy
+  # it raw).
+  - 0x004f3ac8
+  - 0x004f3acc
+  - 0x004f3ad0
+  - 0x004f3ad4
+  - 0x004f3f28
+  - 0x004f3f2c
+  - 0x004f3f30
+  - 0x004f3f34
+  - 0x004f3f38
+  - 0x004f3f3c
+  # 0x4efd00: an 18-byte table read only as `movsx byte [eax + 0x4efd00]` by
+  # ByteWordTableTaggedDispatch (0x48a071, lifted as G8); typed as nine u16,
+  # so every byte pair came back reversed. The u16 table that follows at
+  # 0x4efd18 is real and stays swapped.
+  - 0x004efd00
+  - 0x004efd02
+  - 0x004efd04
+  - 0x004efd06
+  - 0x004efd08
+  - 0x004efd0a
+  - 0x004efd0c
+  - 0x004efd0e
+  - 0x004efd10
+  # BboxProjectAndStash (0x4bc5cd) tests the skip flag byte of 0x10-byte
+  # records 1..16 at 0x4f63e8 + 16*k; records 1 and 4 had that byte inside
+  # a u16 run, so their flag read 0 instead of 1 and the entry was not skipped.
+  - 0x004f63f8
+  - 0x004f6428
+fixups:
+  # Cinematics table 0x4f78c8: 39 records {u32 name VA, u32 first frame,
+  # s32 last frame, s32 next record} (SceneFrameStepWithInputs, 0x4be250).
+  # The width map left the last record's three numbers little-endian, so the
+  # Jax ending (record 38) started at frame 0x01000000 and never played.
+  - {name: g_movieTable_004f78c8, va: 0x004f78c8, width: u32, count: 156}
+  # Stage sound-effect tables 0x4f7dc0..0x4ffa98: 47 tables x 170 records
+  # {s16 sound, s16 level}, -1 terminated (EffectTableWalker, 0x4be96e). The
+  # width trace typed the used records as u32 "pointer", which swapped the two
+  # halves: the sound id read the level and the level read the id.
+  - {name: g_effectTables_004f7dc0, va: 0x004f7dc0, width: u16, count: 15980}
+  # Scene sound-tag tables read through TaggedSceneDispatch (tag < 100 plays
+  # tag + 2000, else tag / 5). All u16; the width trace typed stretches of
+  # them as u32, which swapped neighbouring tags (wrong sample) or left them
+  # LE (an id past 0x898: silence). Byte-checked against MK4.EXE.
+  #   0x4ec7a0..0x4ec890  g_walkTagTable, 120 tags (GatedWordPushCall);
+  #                       0x4ec890 is a pointer (0x004755d0) again.
+  - {name: g_walkTagTable_004ec7a0, va: 0x004ec7a0, width: u16, count: 120}
+  #   0x4ef998..0x4efd00  g_eventTbl_50 (fight script VM), g_eventTbl_112,
+  #                       g_eventTbl_19 and the count-prefixed tag lists
+  #                       after them; byte data starts at 0x4efd00.
+  - {name: g_eventTagTables_004ef998, va: 0x004ef998, width: u16, count: 436}
+  #   0x4ef810..0x4ef998  17 count-prefixed tag lists {u32 count, u32 tag...}
+  #                       (the addresses MK4.EXE pushes before calling
+  #                       ScaledChainPushCall, 0x489ee0), which
+  #                       assembles each dword from its u16 halves. The trace
+  #                       typed some cells u16 and left the rest little-endian:
+  #                       the count read as count << 16 (or byte-reversed) and
+  #                       the pick ran past the list, dispatching tag 0/1:
+  #                       "stop all sounds" and the wrong CD track.
+  - {name: g_sceneTagLists_004ef810, va: 0x004ef810, width: u16, count: 196}
+  #   0x4e27c0..0x4e2904  scene-tag cells, one u32 each with the tag in the
+  #                       low half. Mixed width: lifted code loads the low
+  #                       word, GuardedScaledCall (0x48a020) the dword, which
+  #                       it assembles from the u16 halves. The trace typed
+  #                       0x4e27c0, 0x4e27e0 and 0x4e2840 as u32, so there it
+  #                       dispatched tag << 16, i.e. tag 0: the fight's CD
+  #                       track stopped as soon as it started.
+  - {name: g_sceneTagCells_004e27c0, va: 0x004e27c0, width: u16, count: 162}
+  # DrawMenu row tables 0x4f4f30..0x4f5398: 8-byte records {text VA u32,
+  # action s16, pad s16}. Swapped as u32 at +4, the action read as 0 on every
+  # row the width trace had not visited: the KEYBOARD screen showed '?' for
+  # each binding, and rows could not be edited or selected.
+  - {name: g_menuRowAction_004f4f30, va: 0x004f4f34, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f38, va: 0x004f4f3c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f40, va: 0x004f4f44, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f48, va: 0x004f4f4c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f50, va: 0x004f4f54, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f60, va: 0x004f4f64, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f68, va: 0x004f4f6c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f70, va: 0x004f4f74, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f78, va: 0x004f4f7c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f80, va: 0x004f4f84, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f88, va: 0x004f4f8c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f90, va: 0x004f4f94, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4f98, va: 0x004f4f9c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fa0, va: 0x004f4fa4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fa8, va: 0x004f4fac, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fb0, va: 0x004f4fb4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fb8, va: 0x004f4fbc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fc0, va: 0x004f4fc4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fd0, va: 0x004f4fd4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fd8, va: 0x004f4fdc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fe0, va: 0x004f4fe4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4fe8, va: 0x004f4fec, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4ff0, va: 0x004f4ff4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f4ff8, va: 0x004f4ffc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5000, va: 0x004f5004, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5008, va: 0x004f500c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5018, va: 0x004f501c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5020, va: 0x004f5024, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5028, va: 0x004f502c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5030, va: 0x004f5034, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5038, va: 0x004f503c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5040, va: 0x004f5044, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5050, va: 0x004f5054, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5058, va: 0x004f505c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5060, va: 0x004f5064, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5070, va: 0x004f5074, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5078, va: 0x004f507c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5080, va: 0x004f5084, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5090, va: 0x004f5094, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5098, va: 0x004f509c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50a0, va: 0x004f50a4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50a8, va: 0x004f50ac, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50b0, va: 0x004f50b4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50b8, va: 0x004f50bc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50c0, va: 0x004f50c4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50c8, va: 0x004f50cc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50d0, va: 0x004f50d4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50d8, va: 0x004f50dc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50e0, va: 0x004f50e4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50e8, va: 0x004f50ec, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50f0, va: 0x004f50f4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f50f8, va: 0x004f50fc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5100, va: 0x004f5104, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5108, va: 0x004f510c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5110, va: 0x004f5114, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5118, va: 0x004f511c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5128, va: 0x004f512c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5130, va: 0x004f5134, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5138, va: 0x004f513c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5140, va: 0x004f5144, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5148, va: 0x004f514c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5150, va: 0x004f5154, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5158, va: 0x004f515c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5160, va: 0x004f5164, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5168, va: 0x004f516c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5178, va: 0x004f517c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5180, va: 0x004f5184, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5188, va: 0x004f518c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5190, va: 0x004f5194, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5198, va: 0x004f519c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51a0, va: 0x004f51a4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51a8, va: 0x004f51ac, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51b8, va: 0x004f51bc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51c0, va: 0x004f51c4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51c8, va: 0x004f51cc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51d0, va: 0x004f51d4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51d8, va: 0x004f51dc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51e0, va: 0x004f51e4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51e8, va: 0x004f51ec, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51f0, va: 0x004f51f4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f51f8, va: 0x004f51fc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5200, va: 0x004f5204, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5208, va: 0x004f520c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5210, va: 0x004f5214, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5218, va: 0x004f521c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5220, va: 0x004f5224, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5228, va: 0x004f522c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5230, va: 0x004f5234, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5238, va: 0x004f523c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5240, va: 0x004f5244, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5248, va: 0x004f524c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5258, va: 0x004f525c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5260, va: 0x004f5264, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5268, va: 0x004f526c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5270, va: 0x004f5274, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5278, va: 0x004f527c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5280, va: 0x004f5284, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5288, va: 0x004f528c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5290, va: 0x004f5294, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5298, va: 0x004f529c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52a0, va: 0x004f52a4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52a8, va: 0x004f52ac, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52b0, va: 0x004f52b4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52b8, va: 0x004f52bc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52c0, va: 0x004f52c4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52c8, va: 0x004f52cc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52d8, va: 0x004f52dc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52e0, va: 0x004f52e4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52e8, va: 0x004f52ec, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52f0, va: 0x004f52f4, width: u16, count: 2}
+  - {name: g_menuRowAction_004f52f8, va: 0x004f52fc, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5300, va: 0x004f5304, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5308, va: 0x004f530c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5310, va: 0x004f5314, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5318, va: 0x004f531c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5328, va: 0x004f532c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5330, va: 0x004f5334, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5338, va: 0x004f533c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5340, va: 0x004f5344, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5348, va: 0x004f534c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5350, va: 0x004f5354, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5358, va: 0x004f535c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5360, va: 0x004f5364, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5368, va: 0x004f536c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5370, va: 0x004f5374, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5378, va: 0x004f537c, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5380, va: 0x004f5384, width: u16, count: 2}
+  - {name: g_menuRowAction_004f5388, va: 0x004f538c, width: u16, count: 2}
+  # ResetConfigToDefaults reads 26 dwords from here and interleaves them into
+  # the live 13-slot key map at 0x543ab8. This is the boot-critical table.
+  - name: g_resetCfgDefaults
+    va: 0x004f46a0
+    width: u32
+    count: 26
+
+  # State-install descriptor code-VA arrays (0x004e8b50..0x004e909f): 340
+  # u32, all code VAs or zero terminators. StateInstallOrForward indexes these
+  # and resolves the handler through MK4_ResolveCode; little-endian values
+  # print as unresolved and silently no-op.
+  - name: g_stateInstallDescriptors
+    va: 0x004e8b50
+    width: u32
+    count: 340
+
+  # Fight-mode state-install tables: three {bitmask, handler VA} arrays from
+  # 0x004e9250..0x004e934f (15 + 10 + 7 entries, 8 bytes each). FightFrameStep
+  # reads the masks (g_fightTableA0..A2) and FightFrameStep_Inner calls the
+  # handler VAs through MK4_ResolveCode; both halves are u32. Without this the
+  # handler slots are byte-swapped and the first fight frame jumps through an
+  # unresolved code VA.
+  - name: g_fightStateInstallTables
+    va: 0x004e9250
+    width: u32
+    count: 64
+
+  # Scene-record table at 0x5080bc..0x508f48: 133 records of 7 u32 fields.
+  # PendingMatch_004a2a80 passes records 30 (0x508404, title logo) and 31
+  # (0x508420, title sub) to DispatcherComplex260_FramePauseScaledStore; the
+  # dispatcher reads +0 as a packed word and +4 as the GEO node VA, and the
+  # emitter reads +0x18 as the block index. The earlier records
+  # (0x5080bc..0x5083e8) are passed by the fight/select dispatchers the same
+  # way. Without this the records stayed little-endian: +0x24 became
+  # 0x98081000 and the geo pointer 0x506c5000 (instead of 0x00506c50), so the
+  # title/logo nodes carried a garbage descriptor and emitted nothing.
+  - {name: g_menuSceneRecords, va: 0x005080bc, width: u32, count: 931}
+
+  # Arcade player-join backdrop/arrow transform records. The join screen sets
+  # g_xformEntityIdx to these record addresses (0x50fb94, 0x50fbb0) and the
+  # arrow record (0x50d1e8), then walks them with the same 7-u32 transform
+  # dispatcher as the menu scene records. Left little-endian, the GEO pointer
+  # at +4 read as 0x08b25000 instead of 0x0050b208, so the backdrop nodes
+  # emitted nothing and the join screen stayed black behind its labels.
+  - {name: g_joinBackdropRecA, va: 0x0050fb94, width: u32, count: 7}
+  - {name: g_joinBackdropRecB, va: 0x0050fbb0, width: u32, count: 7}
+  - {name: g_joinArrowRec, va: 0x0050d1e8, width: u32, count: 7}
+  # The blinker alternates to this second arrow record on the odd visit.
+  # It was left little-endian, so its GEO/UV VAs read as 0x08b25000 and
+  # 0x68ab5000; the scene walk then dispatched node indices as code during
+  # the join-screen fade.
+  - {name: g_joinArrowRecB, va: 0x0050d204, width: u32, count: 7}
+
+  # Stage-arena records reached from DispatchPair via the 0x4e2948 slot
+  # table. The packed slot value is (tag << 24) | record VA; the record's
+  # +4 is the GEO asset table (wind_geo.geo here). Left LE, the record's
+  # asset pointer read as 0xb4325000 and LoadGeoAsset tried to open a
+  # garbage pathname.
+  - {name: g_stageRecA, va: 0x00506350, width: u32, count: 7}
+  - {name: g_stageRecB, va: 0x00506104, width: u32, count: 7}
+  - {name: g_stageAssetTab, va: 0x005032b4, width: u32, count: 1}
+  - {name: g_stageAssetName, va: 0x004f6dc0, width: u32, count: 1}
+  - {name: g_stageAssetSlot, va: 0x004f6dc6, width: u16, count: 1}
+
+  # Character-select scene records. ThrowAnimTriggerCluster walks 0x50c0bc
+  # (the frame) and 0x50a0f0 (the second record) with the same 7-u32
+  # transform dispatcher. Only their first word had an auto-generated fixup,
+  # so the remaining fields stayed little-endian and the spawned scene graph
+  # sent TickAllEntities into a loop on a corrupt child link.
+  - {name: g_selectFrameRec, va: 0x0050c0bc, width: u32, count: 7}
+  - {name: g_selectWalkRec, va: 0x0050a0f0, width: u32, count: 30}
+
+  # select_g.geo's asset entry table (0x50b118 points here): 8 records of
+  # 16 bytes, name VA at +0 and texture-slot word at +6. Only the first name
+  # had an auto-generated fixup, so every asset beyond select_g.geo itself
+  # opened a bogus path.
+  - {name: g_selectGeoName0, va: 0x004f6b50, width: u32, count: 1}
+  - {name: g_selectGeoSlot0, va: 0x004f6b56, width: u16, count: 1}
+  - {name: g_selectGeoName1, va: 0x004f6b60, width: u32, count: 1}
+  - {name: g_selectGeoSlot1, va: 0x004f6b66, width: u16, count: 1}
+  - {name: g_selectGeoName2, va: 0x004f6b70, width: u32, count: 1}
+  - {name: g_selectGeoSlot2, va: 0x004f6b76, width: u16, count: 1}
+  - {name: g_selectGeoName3, va: 0x004f6b80, width: u32, count: 1}
+  - {name: g_selectGeoSlot3, va: 0x004f6b86, width: u16, count: 1}
+  - {name: g_selectGeoName4, va: 0x004f6b90, width: u32, count: 1}
+  - {name: g_selectGeoSlot4, va: 0x004f6b96, width: u16, count: 1}
+  - {name: g_selectGeoName5, va: 0x004f6ba0, width: u32, count: 1}
+  - {name: g_selectGeoSlot5, va: 0x004f6ba6, width: u16, count: 1}
+  - {name: g_selectGeoName6, va: 0x004f6bb0, width: u32, count: 1}
+  - {name: g_selectGeoSlot6, va: 0x004f6bb6, width: u16, count: 1}
+  - {name: g_selectGeoName7, va: 0x004f6bc0, width: u32, count: 1}
+  - {name: g_selectGeoSlot7, va: 0x004f6bc6, width: u16, count: 1}
+
+  # Row-marker/scene-sheet records after g_fontGlyphRecords: 27 x 7 u32 from
+  # 0x5157a4 to 0x515a98. AudioInitArgs3 uses 0x515964 (glyph 0x84, the six
+  # 180x22 blue bars) and the fight/select twins use 0x515980, 0x51599c and
+  # 0x5159b8. Without the sweep their +4 stayed 0x4c135100 instead of the
+  # font node 0x51134c, so the markers never reached an emitter.
+  - {name: g_menuRowMarkerRecords, va: 0x005157a4, width: u32, count: 189}
+
+  # First GEO node (mk4font_.geo, g_currentNodeIdx 0x1444d3 -> 0x51134c) and
+  # the first name-table entry it points at. LoadGeoAsset_Textures reads the
+  # table pointer at node+0, the name pointer at entry+0 and the u16 slot key
+  # at entry+6. The node's +4 loaded-block field is zero at boot. Only the
+  # fields this one-shot loader reads are converted; other record fields and
+  # later nodes/variants get their own entries when those paths are exercised.
+  - name: g_geoFontNode
+    va: 0x0051134c
+    width: u32
+    count: 1
+  - name: g_geoFontName
+    va: 0x004f6d60
+    width: u32
+    count: 1
+  - name: g_geoFontSlot
+    va: 0x004f6d66
+    width: u16
+    count: 1
+
+  # Mode-select/main-menu background GEOs loaded by PendingMatch_004a2a80.
+  # Same node+name+slot layout as the font node; only the one-shot loader's
+  # fields are converted.
+  - name: g_geoOptNode
+    va: 0x00503308
+    width: u32
+    count: 1
+  - name: g_geoOptName
+    va: 0x004f6e10
+    width: u32
+    count: 1
+  - name: g_geoOptSlot
+    va: 0x004f6e16
+    width: u16
+    count: 1
+  - name: g_geoLogoNode
+    va: 0x00506c50
+    width: u32
+    count: 1
+  - name: g_geoLogoName
+    va: 0x004f6f80
+    width: u32
+    count: 1
+  - name: g_geoLogoSlot
+    va: 0x004f6f86
+    width: u16
+    count: 1
+  # Mode-select background node (mode_sel.geo); PendingMatch_004a2a80 loads
+  # this before the menu rows.
+  - name: g_geoModeSelNode
+    va: 0x0050b208
+    width: u32
+    count: 1
+  - name: g_geoModeSelName
+    va: 0x004f6c90
+    width: u32
+    count: 1
+  - name: g_geoModeSelSlot
+    va: 0x004f6c96
+    width: u16
+    count: 1
+
+  # Attract background node (attract_.geo); the sequencer walks it every
+  # cycle, so its name table must be BE too.
+  - name: g_geoAttractNode
+    va: 0x00506c20
+    width: u32
+    count: 1
+  - name: g_geoAttractName
+    va: 0x004f6e70
+    width: u32
+    count: 1
+  - name: g_geoAttractSlot
+    va: 0x004f6e76
+    width: u16
+    count: 1
+
+  # Mode-select table at 0x004f3070: 10 rows x 0x1c bytes. Text, x, y,
+  # colour and handler VA are u32; the nav field at +0x10 and the slot id
+  # at +0x18 are bytes (see the `exclude` list) and stay unswapped.
+  - {name: g_menuRow0Text, va: 0x004f3070, width: u32, count: 1}
+  - {name: g_menuRow0X, va: 0x004f3074, width: u32, count: 1}
+  - {name: g_menuRow0Y, va: 0x004f3078, width: u32, count: 1}
+  - {name: g_menuRow0Colour, va: 0x004f307c, width: u32, count: 1}
+  - {name: g_menuRow0Handler, va: 0x004f3084, width: u32, count: 1}
+  - {name: g_menuRow1Text, va: 0x004f308c, width: u32, count: 1}
+  - {name: g_menuRow1X, va: 0x004f3090, width: u32, count: 1}
+  - {name: g_menuRow1Y, va: 0x004f3094, width: u32, count: 1}
+  - {name: g_menuRow1Colour, va: 0x004f3098, width: u32, count: 1}
+  - {name: g_menuRow1Handler, va: 0x004f30a0, width: u32, count: 1}
+  - {name: g_menuRow2Text, va: 0x004f30a8, width: u32, count: 1}
+  - {name: g_menuRow2X, va: 0x004f30ac, width: u32, count: 1}
+  - {name: g_menuRow2Y, va: 0x004f30b0, width: u32, count: 1}
+  - {name: g_menuRow2Colour, va: 0x004f30b4, width: u32, count: 1}
+  - {name: g_menuRow2Handler, va: 0x004f30bc, width: u32, count: 1}
+  - {name: g_menuRow3Text, va: 0x004f30c4, width: u32, count: 1}
+  - {name: g_menuRow3X, va: 0x004f30c8, width: u32, count: 1}
+  - {name: g_menuRow3Y, va: 0x004f30cc, width: u32, count: 1}
+  - {name: g_menuRow3Colour, va: 0x004f30d0, width: u32, count: 1}
+  - {name: g_menuRow3Handler, va: 0x004f30d8, width: u32, count: 1}
+  - {name: g_menuRow4Text, va: 0x004f30e0, width: u32, count: 1}
+  - {name: g_menuRow4X, va: 0x004f30e4, width: u32, count: 1}
+  - {name: g_menuRow4Y, va: 0x004f30e8, width: u32, count: 1}
+  - {name: g_menuRow4Colour, va: 0x004f30ec, width: u32, count: 1}
+  - {name: g_menuRow4Handler, va: 0x004f30f4, width: u32, count: 1}
+  - {name: g_menuRow5Text, va: 0x004f30fc, width: u32, count: 1}
+  - {name: g_menuRow5X, va: 0x004f3100, width: u32, count: 1}
+  - {name: g_menuRow5Y, va: 0x004f3104, width: u32, count: 1}
+  - {name: g_menuRow5Colour, va: 0x004f3108, width: u32, count: 1}
+  - {name: g_menuRow5Handler, va: 0x004f3110, width: u32, count: 1}
+  - {name: g_menuRow6Text, va: 0x004f3118, width: u32, count: 1}
+  - {name: g_menuRow6X, va: 0x004f311c, width: u32, count: 1}
+  - {name: g_menuRow6Y, va: 0x004f3120, width: u32, count: 1}
+  - {name: g_menuRow6Colour, va: 0x004f3124, width: u32, count: 1}
+  - {name: g_menuRow6Handler, va: 0x004f312c, width: u32, count: 1}
+  - {name: g_menuRow7Text, va: 0x004f3134, width: u32, count: 1}
+  - {name: g_menuRow7X, va: 0x004f3138, width: u32, count: 1}
+  - {name: g_menuRow7Y, va: 0x004f313c, width: u32, count: 1}
+  - {name: g_menuRow7Colour, va: 0x004f3140, width: u32, count: 1}
+  - {name: g_menuRow7Handler, va: 0x004f3148, width: u32, count: 1}
+  - {name: g_menuRow8Text, va: 0x004f3150, width: u32, count: 1}
+  - {name: g_menuRow8X, va: 0x004f3154, width: u32, count: 1}
+  - {name: g_menuRow8Y, va: 0x004f3158, width: u32, count: 1}
+  - {name: g_menuRow8Colour, va: 0x004f315c, width: u32, count: 1}
+  - {name: g_menuRow8Handler, va: 0x004f3164, width: u32, count: 1}
+  - {name: g_menuRow9Text, va: 0x004f316c, width: u32, count: 1}
+  - {name: g_menuRow9X, va: 0x004f3170, width: u32, count: 1}
+  - {name: g_menuRow9Y, va: 0x004f3174, width: u32, count: 1}
+  - {name: g_menuRow9Colour, va: 0x004f3178, width: u32, count: 1}
+  - {name: g_menuRow9Handler, va: 0x004f3180, width: u32, count: 1}
+  # The controller reads the text rows at 0x4f308c, one 0x1c row after the
+  # anchor row above, so the tenth row's content lives past row 9's slot byte at 0x4f3184.
+  - {name: g_menuRow10Text, va: 0x004f3188, width: u32, count: 1}
+  - {name: g_menuRow10X, va: 0x004f318c, width: u32, count: 1}
+  - {name: g_menuRow10Y, va: 0x004f3190, width: u32, count: 1}
+  - {name: g_menuRow10Colour, va: 0x004f3194, width: u32, count: 1}
+
+  # 24-entry node transform dispatch table (NodeApplyTransform_A/B/C and
+  # friends).  These are code VAs; left little-endian they resolve as
+  # 0x50db4b00-style byte-swapped targets and the node transform silently
+  # drops out.
+  - {name: g_nodeTransformTable, va: 0x004f7868, width: u32, count: 24}
+
+  # Helper_TickFrame_Misc's eight {A,B,C} input triplets at 0x4f2fd0.  Each
+  # entry is a VA; byte-swapped, the loop writes the AND-NOT of garbage into
+  # the wrong cells, which is why 0x4d50b8 read 0xff (every button down) and
+  # the mode menu auto-confirmed ARCADE.
+  - {name: g_tickFrameMiscTriplets, va: 0x004f2fd0, width: u32, count: 24}
+
+  # Font range tables referenced by 0x541fd8 + font*4 (installed from the
+  # OrListLoop scene block). The (lo,hi) pairs are original LE data; read as
+  # BE they never match, ScaledSearchSum returns no record and every glyph
+  # node's +0xc stays zero. Only the ranges are swapped here - the record
+  # pointer array after each table's zero terminator is written at runtime.
+  - {name: g_font4Ranges, va: 0x004e83e0, width: u32, count: 6}
+  - {name: g_font1Ranges, va: 0x004e8578, width: u32, count: 2}
+  - {name: g_font2Ranges, va: 0x004e85b0, width: u32, count: 2}
+  - {name: g_font3Ranges, va: 0x004e85e8, width: u32, count: 2}
+
+  # 8-byte doubles read by the camera/normalisation twins. They were seeded
+  # as u32 (only the low four bytes swapped), so e.g. 4096.0 read as
+  # 2.2e-319 on m68k and the camera basis collapsed to zero.
+  - {name: g_fp27b0, va: 0x004d27b0, width: double, count: 1}
+  - {name: g_fp27b8, va: 0x004d27b8, width: double, count: 1}
+  - {name: g_fpNormalizeZeroB, va: 0x004d29b8, width: double, count: 1}
+  - {name: g_fpNormalizeScale4096B, va: 0x004d29c0, width: double, count: 1}
+  - {name: g_fpDispatch887, va: 0x004d2a00, width: double, count: 1}
+  - {name: g_fpDispatch888, va: 0x004d2a10, width: double, count: 1}
+  - {name: g_fpZeroCamB, va: 0x004d2a20, width: double, count: 1}
+  - {name: g_fpBam2PiScaleB, va: 0x004d2a28, width: double, count: 1}
+
+  - {name: g_fontGlyphRecords, va: 0x00514d40, width: u32, count: 665}
+
+  # Geo asset tables (LoadGeoAsset_Textures entries): the width trace only saw a
+  # few records and the generator filled the rest as u32 pairs, so u16 pairs
+  # (the id at +4 and the texture slot key at +6) were swapped as one u32 and
+  # fighters got a wrong slot key (garbled textures). Records are
+  # {name ptr u32, id u16, slot u16, u32 ...}: 12 bytes from 0x004f6900 (48
+  # records), 16 bytes from 0x004f6b40 (56 records). Fields already covered
+  # by a named entry above are skipped.
+  - {va: 0x004f6900, width: u32, count: 1}
+  - {va: 0x004f6904, width: u16, count: 1}
+  - {va: 0x004f6906, width: u16, count: 1}
+  - {va: 0x004f6908, width: u32, count: 1}
+  - {va: 0x004f690c, width: u32, count: 1}
+  - {va: 0x004f6910, width: u16, count: 1}
+  - {va: 0x004f6912, width: u16, count: 1}
+  - {va: 0x004f6914, width: u32, count: 1}
+  - {va: 0x004f6918, width: u32, count: 1}
+  - {va: 0x004f691c, width: u16, count: 1}
+  - {va: 0x004f691e, width: u16, count: 1}
+  - {va: 0x004f6920, width: u32, count: 1}
+  - {va: 0x004f6924, width: u32, count: 1}
+  - {va: 0x004f6928, width: u16, count: 1}
+  - {va: 0x004f692a, width: u16, count: 1}
+  - {va: 0x004f692c, width: u32, count: 1}
+  - {va: 0x004f6930, width: u32, count: 1}
+  - {va: 0x004f6934, width: u16, count: 1}
+  - {va: 0x004f6936, width: u16, count: 1}
+  - {va: 0x004f6938, width: u32, count: 1}
+  - {va: 0x004f693c, width: u32, count: 1}
+  - {va: 0x004f6940, width: u16, count: 1}
+  - {va: 0x004f6942, width: u16, count: 1}
+  - {va: 0x004f6944, width: u32, count: 1}
+  - {va: 0x004f6948, width: u32, count: 1}
+  - {va: 0x004f694c, width: u16, count: 1}
+  - {va: 0x004f694e, width: u16, count: 1}
+  - {va: 0x004f6950, width: u32, count: 1}
+  - {va: 0x004f6954, width: u32, count: 1}
+  - {va: 0x004f6958, width: u16, count: 1}
+  - {va: 0x004f695a, width: u16, count: 1}
+  - {va: 0x004f695c, width: u32, count: 1}
+  - {va: 0x004f6960, width: u32, count: 1}
+  - {va: 0x004f6964, width: u16, count: 1}
+  - {va: 0x004f6966, width: u16, count: 1}
+  - {va: 0x004f6968, width: u32, count: 1}
+  - {va: 0x004f696c, width: u32, count: 1}
+  - {va: 0x004f6970, width: u16, count: 1}
+  - {va: 0x004f6972, width: u16, count: 1}
+  - {va: 0x004f6974, width: u32, count: 1}
+  - {va: 0x004f6978, width: u32, count: 1}
+  - {va: 0x004f697c, width: u16, count: 1}
+  - {va: 0x004f697e, width: u16, count: 1}
+  - {va: 0x004f6980, width: u32, count: 1}
+  - {va: 0x004f6984, width: u32, count: 1}
+  - {va: 0x004f6988, width: u16, count: 1}
+  - {va: 0x004f698a, width: u16, count: 1}
+  - {va: 0x004f698c, width: u32, count: 1}
+  - {va: 0x004f6990, width: u32, count: 1}
+  - {va: 0x004f6994, width: u16, count: 1}
+  - {va: 0x004f6996, width: u16, count: 1}
+  - {va: 0x004f6998, width: u32, count: 1}
+  - {va: 0x004f699c, width: u32, count: 1}
+  - {va: 0x004f69a0, width: u16, count: 1}
+  - {va: 0x004f69a2, width: u16, count: 1}
+  - {va: 0x004f69a4, width: u32, count: 1}
+  - {va: 0x004f69a8, width: u32, count: 1}
+  - {va: 0x004f69ac, width: u16, count: 1}
+  - {va: 0x004f69ae, width: u16, count: 1}
+  - {va: 0x004f69b0, width: u32, count: 1}
+  - {va: 0x004f69b4, width: u32, count: 1}
+  - {va: 0x004f69b8, width: u16, count: 1}
+  - {va: 0x004f69ba, width: u16, count: 1}
+  - {va: 0x004f69bc, width: u32, count: 1}
+  - {va: 0x004f69c0, width: u32, count: 1}
+  - {va: 0x004f69c4, width: u16, count: 1}
+  - {va: 0x004f69c6, width: u16, count: 1}
+  - {va: 0x004f69c8, width: u32, count: 1}
+  - {va: 0x004f69cc, width: u32, count: 1}
+  - {va: 0x004f69d0, width: u16, count: 1}
+  - {va: 0x004f69d2, width: u16, count: 1}
+  - {va: 0x004f69d4, width: u32, count: 1}
+  - {va: 0x004f69d8, width: u32, count: 1}
+  - {va: 0x004f69dc, width: u16, count: 1}
+  - {va: 0x004f69de, width: u16, count: 1}
+  - {va: 0x004f69e0, width: u32, count: 1}
+  - {va: 0x004f69e4, width: u32, count: 1}
+  - {va: 0x004f69e8, width: u16, count: 1}
+  - {va: 0x004f69ea, width: u16, count: 1}
+  - {va: 0x004f69ec, width: u32, count: 1}
+  - {va: 0x004f69f0, width: u32, count: 1}
+  - {va: 0x004f69f4, width: u16, count: 1}
+  - {va: 0x004f69f6, width: u16, count: 1}
+  - {va: 0x004f69f8, width: u32, count: 1}
+  - {va: 0x004f69fc, width: u32, count: 1}
+  - {va: 0x004f6a00, width: u16, count: 1}
+  - {va: 0x004f6a02, width: u16, count: 1}
+  - {va: 0x004f6a04, width: u32, count: 1}
+  - {va: 0x004f6a08, width: u32, count: 1}
+  - {va: 0x004f6a0c, width: u16, count: 1}
+  - {va: 0x004f6a0e, width: u16, count: 1}
+  - {va: 0x004f6a10, width: u32, count: 1}
+  - {va: 0x004f6a14, width: u32, count: 1}
+  - {va: 0x004f6a18, width: u16, count: 1}
+  - {va: 0x004f6a1a, width: u16, count: 1}
+  - {va: 0x004f6a1c, width: u32, count: 1}
+  - {va: 0x004f6a20, width: u32, count: 1}
+  - {va: 0x004f6a24, width: u16, count: 1}
+  - {va: 0x004f6a26, width: u16, count: 1}
+  - {va: 0x004f6a28, width: u32, count: 1}
+  - {va: 0x004f6a2c, width: u32, count: 1}
+  - {va: 0x004f6a30, width: u16, count: 1}
+  - {va: 0x004f6a32, width: u16, count: 1}
+  - {va: 0x004f6a34, width: u32, count: 1}
+  - {va: 0x004f6a38, width: u32, count: 1}
+  - {va: 0x004f6a3c, width: u16, count: 1}
+  - {va: 0x004f6a3e, width: u16, count: 1}
+  - {va: 0x004f6a40, width: u32, count: 1}
+  - {va: 0x004f6a44, width: u32, count: 1}
+  - {va: 0x004f6a48, width: u16, count: 1}
+  - {va: 0x004f6a4a, width: u16, count: 1}
+  - {va: 0x004f6a4c, width: u32, count: 1}
+  - {va: 0x004f6a50, width: u32, count: 1}
+  - {va: 0x004f6a54, width: u16, count: 1}
+  - {va: 0x004f6a56, width: u16, count: 1}
+  - {va: 0x004f6a58, width: u32, count: 1}
+  - {va: 0x004f6a5c, width: u32, count: 1}
+  - {va: 0x004f6a60, width: u16, count: 1}
+  - {va: 0x004f6a62, width: u16, count: 1}
+  - {va: 0x004f6a64, width: u32, count: 1}
+  - {va: 0x004f6a68, width: u32, count: 1}
+  - {va: 0x004f6a6c, width: u16, count: 1}
+  - {va: 0x004f6a6e, width: u16, count: 1}
+  - {va: 0x004f6a70, width: u32, count: 1}
+  - {va: 0x004f6a74, width: u32, count: 1}
+  - {va: 0x004f6a78, width: u16, count: 1}
+  - {va: 0x004f6a7a, width: u16, count: 1}
+  - {va: 0x004f6a7c, width: u32, count: 1}
+  - {va: 0x004f6a80, width: u32, count: 1}
+  - {va: 0x004f6a84, width: u16, count: 1}
+  - {va: 0x004f6a86, width: u16, count: 1}
+  - {va: 0x004f6a88, width: u32, count: 1}
+  - {va: 0x004f6a8c, width: u32, count: 1}
+  - {va: 0x004f6a90, width: u16, count: 1}
+  - {va: 0x004f6a92, width: u16, count: 1}
+  - {va: 0x004f6a94, width: u32, count: 1}
+  - {va: 0x004f6a98, width: u32, count: 1}
+  - {va: 0x004f6a9c, width: u16, count: 1}
+  - {va: 0x004f6a9e, width: u16, count: 1}
+  - {va: 0x004f6aa0, width: u32, count: 1}
+  - {va: 0x004f6aa4, width: u32, count: 1}
+  - {va: 0x004f6aa8, width: u16, count: 1}
+  - {va: 0x004f6aaa, width: u16, count: 1}
+  - {va: 0x004f6aac, width: u32, count: 1}
+  - {va: 0x004f6ab0, width: u32, count: 1}
+  - {va: 0x004f6ab4, width: u16, count: 1}
+  - {va: 0x004f6ab6, width: u16, count: 1}
+  - {va: 0x004f6ab8, width: u32, count: 1}
+  - {va: 0x004f6abc, width: u32, count: 1}
+  - {va: 0x004f6ac0, width: u16, count: 1}
+  - {va: 0x004f6ac2, width: u16, count: 1}
+  - {va: 0x004f6ac4, width: u32, count: 1}
+  - {va: 0x004f6ac8, width: u32, count: 1}
+  - {va: 0x004f6acc, width: u16, count: 1}
+  - {va: 0x004f6ace, width: u16, count: 1}
+  - {va: 0x004f6ad0, width: u32, count: 1}
+  - {va: 0x004f6ad4, width: u32, count: 1}
+  - {va: 0x004f6ad8, width: u16, count: 1}
+  - {va: 0x004f6ada, width: u16, count: 1}
+  - {va: 0x004f6adc, width: u32, count: 1}
+  - {va: 0x004f6ae0, width: u32, count: 1}
+  - {va: 0x004f6ae4, width: u16, count: 1}
+  - {va: 0x004f6ae6, width: u16, count: 1}
+  - {va: 0x004f6ae8, width: u32, count: 1}
+  - {va: 0x004f6aec, width: u32, count: 1}
+  - {va: 0x004f6af0, width: u16, count: 1}
+  - {va: 0x004f6af2, width: u16, count: 1}
+  - {va: 0x004f6af4, width: u32, count: 1}
+  - {va: 0x004f6af8, width: u32, count: 1}
+  - {va: 0x004f6afc, width: u16, count: 1}
+  - {va: 0x004f6afe, width: u16, count: 1}
+  - {va: 0x004f6b00, width: u32, count: 1}
+  - {va: 0x004f6b04, width: u32, count: 1}
+  - {va: 0x004f6b08, width: u16, count: 1}
+  - {va: 0x004f6b0a, width: u16, count: 1}
+  - {va: 0x004f6b0c, width: u32, count: 1}
+  - {va: 0x004f6b10, width: u32, count: 1}
+  - {va: 0x004f6b14, width: u16, count: 1}
+  - {va: 0x004f6b16, width: u16, count: 1}
+  - {va: 0x004f6b18, width: u32, count: 1}
+  - {va: 0x004f6b1c, width: u32, count: 1}
+  - {va: 0x004f6b20, width: u16, count: 1}
+  - {va: 0x004f6b22, width: u16, count: 1}
+  - {va: 0x004f6b24, width: u32, count: 1}
+  - {va: 0x004f6b28, width: u32, count: 1}
+  - {va: 0x004f6b2c, width: u16, count: 1}
+  - {va: 0x004f6b2e, width: u16, count: 1}
+  - {va: 0x004f6b30, width: u32, count: 1}
+  - {va: 0x004f6b34, width: u32, count: 1}
+  - {va: 0x004f6b38, width: u16, count: 1}
+  - {va: 0x004f6b3a, width: u16, count: 1}
+  - {va: 0x004f6b3c, width: u32, count: 1}
+  - {va: 0x004f6b40, width: u32, count: 1}
+  - {va: 0x004f6b44, width: u16, count: 1}
+  - {va: 0x004f6b46, width: u16, count: 1}
+  - {va: 0x004f6b48, width: u32, count: 1}
+  - {va: 0x004f6b4c, width: u32, count: 1}
+  - {va: 0x004f6b54, width: u16, count: 1}
+  - {va: 0x004f6b58, width: u32, count: 1}
+  - {va: 0x004f6b5c, width: u32, count: 1}
+  - {va: 0x004f6b64, width: u16, count: 1}
+  - {va: 0x004f6b68, width: u32, count: 1}
+  - {va: 0x004f6b6c, width: u32, count: 1}
+  - {va: 0x004f6b74, width: u16, count: 1}
+  - {va: 0x004f6b78, width: u32, count: 1}
+  - {va: 0x004f6b7c, width: u32, count: 1}
+  - {va: 0x004f6b84, width: u16, count: 1}
+  - {va: 0x004f6b88, width: u32, count: 1}
+  - {va: 0x004f6b8c, width: u32, count: 1}
+  - {va: 0x004f6b94, width: u16, count: 1}
+  - {va: 0x004f6b98, width: u32, count: 1}
+  - {va: 0x004f6b9c, width: u32, count: 1}
+  - {va: 0x004f6ba4, width: u16, count: 1}
+  - {va: 0x004f6ba8, width: u32, count: 1}
+  - {va: 0x004f6bac, width: u32, count: 1}
+  - {va: 0x004f6bb4, width: u16, count: 1}
+  - {va: 0x004f6bb8, width: u32, count: 1}
+  - {va: 0x004f6bbc, width: u32, count: 1}
+  - {va: 0x004f6bc4, width: u16, count: 1}
+  - {va: 0x004f6bc8, width: u32, count: 1}
+  - {va: 0x004f6bcc, width: u32, count: 1}
+  - {va: 0x004f6bd0, width: u32, count: 1}
+  - {va: 0x004f6bd4, width: u16, count: 1}
+  - {va: 0x004f6bd6, width: u16, count: 1}
+  - {va: 0x004f6bd8, width: u32, count: 1}
+  - {va: 0x004f6bdc, width: u32, count: 1}
+  - {va: 0x004f6be0, width: u32, count: 1}
+  - {va: 0x004f6be4, width: u16, count: 1}
+  - {va: 0x004f6be6, width: u16, count: 1}
+  - {va: 0x004f6be8, width: u32, count: 1}
+  - {va: 0x004f6bec, width: u32, count: 1}
+  - {va: 0x004f6bf0, width: u32, count: 1}
+  - {va: 0x004f6bf4, width: u16, count: 1}
+  - {va: 0x004f6bf6, width: u16, count: 1}
+  - {va: 0x004f6bf8, width: u32, count: 1}
+  - {va: 0x004f6bfc, width: u32, count: 1}
+  - {va: 0x004f6c00, width: u32, count: 1}
+  - {va: 0x004f6c04, width: u16, count: 1}
+  - {va: 0x004f6c06, width: u16, count: 1}
+  - {va: 0x004f6c08, width: u32, count: 1}
+  - {va: 0x004f6c0c, width: u32, count: 1}
+  - {va: 0x004f6c10, width: u32, count: 1}
+  - {va: 0x004f6c14, width: u16, count: 1}
+  - {va: 0x004f6c16, width: u16, count: 1}
+  - {va: 0x004f6c18, width: u32, count: 1}
+  - {va: 0x004f6c1c, width: u32, count: 1}
+  - {va: 0x004f6c20, width: u32, count: 1}
+  - {va: 0x004f6c24, width: u16, count: 1}
+  - {va: 0x004f6c26, width: u16, count: 1}
+  - {va: 0x004f6c28, width: u32, count: 1}
+  - {va: 0x004f6c2c, width: u32, count: 1}
+  - {va: 0x004f6c30, width: u32, count: 1}
+  - {va: 0x004f6c34, width: u16, count: 1}
+  - {va: 0x004f6c36, width: u16, count: 1}
+  - {va: 0x004f6c38, width: u32, count: 1}
+  - {va: 0x004f6c3c, width: u32, count: 1}
+  - {va: 0x004f6c40, width: u32, count: 1}
+  - {va: 0x004f6c44, width: u16, count: 1}
+  - {va: 0x004f6c46, width: u16, count: 1}
+  - {va: 0x004f6c48, width: u32, count: 1}
+  - {va: 0x004f6c4c, width: u32, count: 1}
+  - {va: 0x004f6c50, width: u32, count: 1}
+  - {va: 0x004f6c54, width: u16, count: 1}
+  - {va: 0x004f6c56, width: u16, count: 1}
+  - {va: 0x004f6c58, width: u32, count: 1}
+  - {va: 0x004f6c5c, width: u32, count: 1}
+  - {va: 0x004f6c60, width: u32, count: 1}
+  - {va: 0x004f6c64, width: u16, count: 1}
+  - {va: 0x004f6c66, width: u16, count: 1}
+  - {va: 0x004f6c68, width: u32, count: 1}
+  - {va: 0x004f6c6c, width: u32, count: 1}
+  - {va: 0x004f6c70, width: u32, count: 1}
+  - {va: 0x004f6c74, width: u16, count: 1}
+  - {va: 0x004f6c76, width: u16, count: 1}
+  - {va: 0x004f6c78, width: u32, count: 1}
+  - {va: 0x004f6c7c, width: u32, count: 1}
+  - {va: 0x004f6c80, width: u32, count: 1}
+  - {va: 0x004f6c84, width: u16, count: 1}
+  - {va: 0x004f6c86, width: u16, count: 1}
+  - {va: 0x004f6c88, width: u32, count: 1}
+  - {va: 0x004f6c8c, width: u32, count: 1}
+  - {va: 0x004f6c94, width: u16, count: 1}
+  - {va: 0x004f6c98, width: u32, count: 1}
+  - {va: 0x004f6c9c, width: u32, count: 1}
+  - {va: 0x004f6ca0, width: u32, count: 1}
+  - {va: 0x004f6ca4, width: u16, count: 1}
+  - {va: 0x004f6ca6, width: u16, count: 1}
+  - {va: 0x004f6ca8, width: u32, count: 1}
+  - {va: 0x004f6cac, width: u32, count: 1}
+  - {va: 0x004f6cb0, width: u32, count: 1}
+  - {va: 0x004f6cb4, width: u16, count: 1}
+  - {va: 0x004f6cb6, width: u16, count: 1}
+  - {va: 0x004f6cb8, width: u32, count: 1}
+  - {va: 0x004f6cbc, width: u32, count: 1}
+  - {va: 0x004f6cc0, width: u32, count: 1}
+  - {va: 0x004f6cc4, width: u16, count: 1}
+  - {va: 0x004f6cc6, width: u16, count: 1}
+  - {va: 0x004f6cc8, width: u32, count: 1}
+  - {va: 0x004f6ccc, width: u32, count: 1}
+  - {va: 0x004f6cd0, width: u32, count: 1}
+  - {va: 0x004f6cd4, width: u16, count: 1}
+  - {va: 0x004f6cd6, width: u16, count: 1}
+  - {va: 0x004f6cd8, width: u32, count: 1}
+  - {va: 0x004f6cdc, width: u32, count: 1}
+  - {va: 0x004f6ce0, width: u32, count: 1}
+  - {va: 0x004f6ce4, width: u16, count: 1}
+  - {va: 0x004f6ce6, width: u16, count: 1}
+  - {va: 0x004f6ce8, width: u32, count: 1}
+  - {va: 0x004f6cec, width: u32, count: 1}
+  - {va: 0x004f6cf0, width: u32, count: 1}
+  - {va: 0x004f6cf4, width: u16, count: 1}
+  - {va: 0x004f6cf6, width: u16, count: 1}
+  - {va: 0x004f6cf8, width: u32, count: 1}
+  - {va: 0x004f6cfc, width: u32, count: 1}
+  - {va: 0x004f6d00, width: u32, count: 1}
+  - {va: 0x004f6d04, width: u16, count: 1}
+  - {va: 0x004f6d06, width: u16, count: 1}
+  - {va: 0x004f6d08, width: u32, count: 1}
+  - {va: 0x004f6d0c, width: u32, count: 1}
+  - {va: 0x004f6d10, width: u32, count: 1}
+  - {va: 0x004f6d14, width: u16, count: 1}
+  - {va: 0x004f6d16, width: u16, count: 1}
+  - {va: 0x004f6d18, width: u32, count: 1}
+  - {va: 0x004f6d1c, width: u32, count: 1}
+  - {va: 0x004f6d20, width: u32, count: 1}
+  - {va: 0x004f6d24, width: u16, count: 1}
+  - {va: 0x004f6d26, width: u16, count: 1}
+  - {va: 0x004f6d28, width: u32, count: 1}
+  - {va: 0x004f6d2c, width: u32, count: 1}
+  - {va: 0x004f6d30, width: u32, count: 1}
+  - {va: 0x004f6d34, width: u16, count: 1}
+  - {va: 0x004f6d36, width: u16, count: 1}
+  - {va: 0x004f6d38, width: u32, count: 1}
+  - {va: 0x004f6d3c, width: u32, count: 1}
+  - {va: 0x004f6d40, width: u32, count: 1}
+  - {va: 0x004f6d44, width: u16, count: 1}
+  - {va: 0x004f6d46, width: u16, count: 1}
+  - {va: 0x004f6d48, width: u32, count: 1}
+  - {va: 0x004f6d4c, width: u32, count: 1}
+  - {va: 0x004f6d50, width: u32, count: 1}
+  - {va: 0x004f6d54, width: u16, count: 1}
+  - {va: 0x004f6d56, width: u16, count: 1}
+  - {va: 0x004f6d58, width: u32, count: 1}
+  - {va: 0x004f6d5c, width: u32, count: 1}
+  - {va: 0x004f6d64, width: u16, count: 1}
+  - {va: 0x004f6d68, width: u32, count: 1}
+  - {va: 0x004f6d6c, width: u32, count: 1}
+  - {va: 0x004f6d70, width: u32, count: 1}
+  - {va: 0x004f6d74, width: u16, count: 1}
+  - {va: 0x004f6d76, width: u16, count: 1}
+  - {va: 0x004f6d78, width: u32, count: 1}
+  - {va: 0x004f6d7c, width: u32, count: 1}
+  - {va: 0x004f6d80, width: u32, count: 1}
+  - {va: 0x004f6d84, width: u16, count: 1}
+  - {va: 0x004f6d86, width: u16, count: 1}
+  - {va: 0x004f6d88, width: u32, count: 1}
+  - {va: 0x004f6d8c, width: u32, count: 1}
+  - {va: 0x004f6d90, width: u32, count: 1}
+  - {va: 0x004f6d94, width: u16, count: 1}
+  - {va: 0x004f6d96, width: u16, count: 1}
+  - {va: 0x004f6d98, width: u32, count: 1}
+  - {va: 0x004f6d9c, width: u32, count: 1}
+  - {va: 0x004f6da0, width: u32, count: 1}
+  - {va: 0x004f6da4, width: u16, count: 1}
+  - {va: 0x004f6da6, width: u16, count: 1}
+  - {va: 0x004f6da8, width: u32, count: 1}
+  - {va: 0x004f6dac, width: u32, count: 1}
+  - {va: 0x004f6db0, width: u32, count: 1}
+  - {va: 0x004f6db4, width: u16, count: 1}
+  - {va: 0x004f6db6, width: u16, count: 1}
+  - {va: 0x004f6db8, width: u32, count: 1}
+  - {va: 0x004f6dbc, width: u32, count: 1}
+  - {va: 0x004f6dc4, width: u16, count: 1}
+  - {va: 0x004f6dc8, width: u32, count: 1}
+  - {va: 0x004f6dcc, width: u32, count: 1}
+  - {va: 0x004f6dd0, width: u32, count: 1}
+  - {va: 0x004f6dd4, width: u16, count: 1}
+  - {va: 0x004f6dd6, width: u16, count: 1}
+  - {va: 0x004f6dd8, width: u32, count: 1}
+  - {va: 0x004f6ddc, width: u32, count: 1}
+  - {va: 0x004f6de0, width: u32, count: 1}
+  - {va: 0x004f6de4, width: u16, count: 1}
+  - {va: 0x004f6de6, width: u16, count: 1}
+  - {va: 0x004f6de8, width: u32, count: 1}
+  - {va: 0x004f6dec, width: u32, count: 1}
+  - {va: 0x004f6df0, width: u32, count: 1}
+  - {va: 0x004f6df4, width: u16, count: 1}
+  - {va: 0x004f6df6, width: u16, count: 1}
+  - {va: 0x004f6df8, width: u32, count: 1}
+  - {va: 0x004f6dfc, width: u32, count: 1}
+  - {va: 0x004f6e00, width: u32, count: 1}
+  - {va: 0x004f6e04, width: u16, count: 1}
+  - {va: 0x004f6e06, width: u16, count: 1}
+  - {va: 0x004f6e08, width: u32, count: 1}
+  - {va: 0x004f6e0c, width: u32, count: 1}
+  - {va: 0x004f6e14, width: u16, count: 1}
+  - {va: 0x004f6e18, width: u32, count: 1}
+  - {va: 0x004f6e1c, width: u32, count: 1}
+  - {va: 0x004f6e20, width: u32, count: 1}
+  - {va: 0x004f6e24, width: u16, count: 1}
+  - {va: 0x004f6e26, width: u16, count: 1}
+  - {va: 0x004f6e28, width: u32, count: 1}
+  - {va: 0x004f6e2c, width: u32, count: 1}
+  - {va: 0x004f6e30, width: u32, count: 1}
+  - {va: 0x004f6e34, width: u16, count: 1}
+  - {va: 0x004f6e36, width: u16, count: 1}
+  - {va: 0x004f6e38, width: u32, count: 1}
+  - {va: 0x004f6e3c, width: u32, count: 1}
+  - {va: 0x004f6e40, width: u32, count: 1}
+  - {va: 0x004f6e44, width: u16, count: 1}
+  - {va: 0x004f6e46, width: u16, count: 1}
+  - {va: 0x004f6e48, width: u32, count: 1}
+  - {va: 0x004f6e4c, width: u32, count: 1}
+  - {va: 0x004f6e50, width: u32, count: 1}
+  - {va: 0x004f6e54, width: u16, count: 1}
+  - {va: 0x004f6e56, width: u16, count: 1}
+  - {va: 0x004f6e58, width: u32, count: 1}
+  - {va: 0x004f6e5c, width: u32, count: 1}
+  - {va: 0x004f6e60, width: u32, count: 1}
+  - {va: 0x004f6e64, width: u16, count: 1}
+  - {va: 0x004f6e66, width: u16, count: 1}
+  - {va: 0x004f6e68, width: u32, count: 1}
+  - {va: 0x004f6e6c, width: u32, count: 1}
+  - {va: 0x004f6e74, width: u16, count: 1}
+  - {va: 0x004f6e78, width: u32, count: 1}
+  - {va: 0x004f6e7c, width: u32, count: 1}
+  - {va: 0x004f6e80, width: u32, count: 1}
+  - {va: 0x004f6e84, width: u16, count: 1}
+  - {va: 0x004f6e86, width: u16, count: 1}
+  - {va: 0x004f6e88, width: u32, count: 1}
+  - {va: 0x004f6e8c, width: u32, count: 1}
+  - {va: 0x004f6e90, width: u32, count: 1}
+  - {va: 0x004f6e94, width: u16, count: 1}
+  - {va: 0x004f6e96, width: u16, count: 1}
+  - {va: 0x004f6e98, width: u32, count: 1}
+  - {va: 0x004f6e9c, width: u32, count: 1}
+  - {va: 0x004f6ea0, width: u32, count: 1}
+  - {va: 0x004f6ea4, width: u16, count: 1}
+  - {va: 0x004f6ea6, width: u16, count: 1}
+  - {va: 0x004f6ea8, width: u32, count: 1}
+  - {va: 0x004f6eac, width: u32, count: 1}
+  - {va: 0x004f6eb0, width: u32, count: 1}
+  - {va: 0x004f6eb4, width: u16, count: 1}
+  - {va: 0x004f6eb6, width: u16, count: 1}
+  - {va: 0x004f6eb8, width: u32, count: 1}
+  - {va: 0x004f6ebc, width: u32, count: 1}
+
+  # Same geo record layout, 12-byte records 0x004f65a0..0x004f68ff (72 records;
+  # the table above continues straight into the one at 0x004f6900).
+  - {va: 0x004f65a0, width: u32, count: 1}
+  - {va: 0x004f65a4, width: u16, count: 1}
+  - {va: 0x004f65a6, width: u16, count: 1}
+  - {va: 0x004f65a8, width: u32, count: 1}
+  - {va: 0x004f65ac, width: u32, count: 1}
+  - {va: 0x004f65b0, width: u16, count: 1}
+  - {va: 0x004f65b2, width: u16, count: 1}
+  - {va: 0x004f65b4, width: u32, count: 1}
+  - {va: 0x004f65b8, width: u32, count: 1}
+  - {va: 0x004f65bc, width: u16, count: 1}
+  - {va: 0x004f65be, width: u16, count: 1}
+  - {va: 0x004f65c0, width: u32, count: 1}
+  - {va: 0x004f65c4, width: u32, count: 1}
+  - {va: 0x004f65c8, width: u16, count: 1}
+  - {va: 0x004f65ca, width: u16, count: 1}
+  - {va: 0x004f65cc, width: u32, count: 1}
+  - {va: 0x004f65d0, width: u32, count: 1}
+  - {va: 0x004f65d4, width: u16, count: 1}
+  - {va: 0x004f65d6, width: u16, count: 1}
+  - {va: 0x004f65d8, width: u32, count: 1}
+  - {va: 0x004f65dc, width: u32, count: 1}
+  - {va: 0x004f65e0, width: u16, count: 1}
+  - {va: 0x004f65e2, width: u16, count: 1}
+  - {va: 0x004f65e4, width: u32, count: 1}
+  - {va: 0x004f65e8, width: u32, count: 1}
+  - {va: 0x004f65ec, width: u16, count: 1}
+  - {va: 0x004f65ee, width: u16, count: 1}
+  - {va: 0x004f65f0, width: u32, count: 1}
+  - {va: 0x004f65f4, width: u32, count: 1}
+  - {va: 0x004f65f8, width: u16, count: 1}
+  - {va: 0x004f65fa, width: u16, count: 1}
+  - {va: 0x004f65fc, width: u32, count: 1}
+  - {va: 0x004f6600, width: u32, count: 1}
+  - {va: 0x004f6604, width: u16, count: 1}
+  - {va: 0x004f6606, width: u16, count: 1}
+  - {va: 0x004f6608, width: u32, count: 1}
+  - {va: 0x004f660c, width: u32, count: 1}
+  - {va: 0x004f6610, width: u16, count: 1}
+  - {va: 0x004f6612, width: u16, count: 1}
+  - {va: 0x004f6614, width: u32, count: 1}
+  - {va: 0x004f6618, width: u32, count: 1}
+  - {va: 0x004f661c, width: u16, count: 1}
+  - {va: 0x004f661e, width: u16, count: 1}
+  - {va: 0x004f6620, width: u32, count: 1}
+  - {va: 0x004f6624, width: u32, count: 1}
+  - {va: 0x004f6628, width: u16, count: 1}
+  - {va: 0x004f662a, width: u16, count: 1}
+  - {va: 0x004f662c, width: u32, count: 1}
+  - {va: 0x004f6630, width: u32, count: 1}
+  - {va: 0x004f6634, width: u16, count: 1}
+  - {va: 0x004f6636, width: u16, count: 1}
+  - {va: 0x004f6638, width: u32, count: 1}
+  - {va: 0x004f663c, width: u32, count: 1}
+  - {va: 0x004f6640, width: u16, count: 1}
+  - {va: 0x004f6642, width: u16, count: 1}
+  - {va: 0x004f6644, width: u32, count: 1}
+  - {va: 0x004f6648, width: u32, count: 1}
+  - {va: 0x004f664c, width: u16, count: 1}
+  - {va: 0x004f664e, width: u16, count: 1}
+  - {va: 0x004f6650, width: u32, count: 1}
+  - {va: 0x004f6654, width: u32, count: 1}
+  - {va: 0x004f6658, width: u16, count: 1}
+  - {va: 0x004f665a, width: u16, count: 1}
+  - {va: 0x004f665c, width: u32, count: 1}
+  - {va: 0x004f6660, width: u32, count: 1}
+  - {va: 0x004f6664, width: u16, count: 1}
+  - {va: 0x004f6666, width: u16, count: 1}
+  - {va: 0x004f6668, width: u32, count: 1}
+  - {va: 0x004f666c, width: u32, count: 1}
+  - {va: 0x004f6670, width: u16, count: 1}
+  - {va: 0x004f6672, width: u16, count: 1}
+  - {va: 0x004f6674, width: u32, count: 1}
+  - {va: 0x004f6678, width: u32, count: 1}
+  - {va: 0x004f667c, width: u16, count: 1}
+  - {va: 0x004f667e, width: u16, count: 1}
+  - {va: 0x004f6680, width: u32, count: 1}
+  - {va: 0x004f6684, width: u32, count: 1}
+  - {va: 0x004f6688, width: u16, count: 1}
+  - {va: 0x004f668a, width: u16, count: 1}
+  - {va: 0x004f668c, width: u32, count: 1}
+  - {va: 0x004f6690, width: u32, count: 1}
+  - {va: 0x004f6694, width: u16, count: 1}
+  - {va: 0x004f6696, width: u16, count: 1}
+  - {va: 0x004f6698, width: u32, count: 1}
+  - {va: 0x004f669c, width: u32, count: 1}
+  - {va: 0x004f66a0, width: u16, count: 1}
+  - {va: 0x004f66a2, width: u16, count: 1}
+  - {va: 0x004f66a4, width: u32, count: 1}
+  - {va: 0x004f66a8, width: u32, count: 1}
+  - {va: 0x004f66ac, width: u16, count: 1}
+  - {va: 0x004f66ae, width: u16, count: 1}
+  - {va: 0x004f66b0, width: u32, count: 1}
+  - {va: 0x004f66b4, width: u32, count: 1}
+  - {va: 0x004f66b8, width: u16, count: 1}
+  - {va: 0x004f66ba, width: u16, count: 1}
+  - {va: 0x004f66bc, width: u32, count: 1}
+  - {va: 0x004f66c0, width: u32, count: 1}
+  - {va: 0x004f66c4, width: u16, count: 1}
+  - {va: 0x004f66c6, width: u16, count: 1}
+  - {va: 0x004f66c8, width: u32, count: 1}
+  - {va: 0x004f66cc, width: u32, count: 1}
+  - {va: 0x004f66d0, width: u16, count: 1}
+  - {va: 0x004f66d2, width: u16, count: 1}
+  - {va: 0x004f66d4, width: u32, count: 1}
+  - {va: 0x004f66d8, width: u32, count: 1}
+  - {va: 0x004f66dc, width: u16, count: 1}
+  - {va: 0x004f66de, width: u16, count: 1}
+  - {va: 0x004f66e0, width: u32, count: 1}
+  - {va: 0x004f66e4, width: u32, count: 1}
+  - {va: 0x004f66e8, width: u16, count: 1}
+  - {va: 0x004f66ea, width: u16, count: 1}
+  - {va: 0x004f66ec, width: u32, count: 1}
+  - {va: 0x004f66f0, width: u32, count: 1}
+  - {va: 0x004f66f4, width: u16, count: 1}
+  - {va: 0x004f66f6, width: u16, count: 1}
+  - {va: 0x004f66f8, width: u32, count: 1}
+  - {va: 0x004f66fc, width: u32, count: 1}
+  - {va: 0x004f6700, width: u16, count: 1}
+  - {va: 0x004f6702, width: u16, count: 1}
+  - {va: 0x004f6704, width: u32, count: 1}
+  - {va: 0x004f6708, width: u32, count: 1}
+  - {va: 0x004f670c, width: u16, count: 1}
+  - {va: 0x004f670e, width: u16, count: 1}
+  - {va: 0x004f6710, width: u32, count: 1}
+  - {va: 0x004f6714, width: u32, count: 1}
+  - {va: 0x004f6718, width: u16, count: 1}
+  - {va: 0x004f671a, width: u16, count: 1}
+  - {va: 0x004f671c, width: u32, count: 1}
+  - {va: 0x004f6720, width: u32, count: 1}
+  - {va: 0x004f6724, width: u16, count: 1}
+  - {va: 0x004f6726, width: u16, count: 1}
+  - {va: 0x004f6728, width: u32, count: 1}
+  - {va: 0x004f672c, width: u32, count: 1}
+  - {va: 0x004f6730, width: u16, count: 1}
+  - {va: 0x004f6732, width: u16, count: 1}
+  - {va: 0x004f6734, width: u32, count: 1}
+  - {va: 0x004f6738, width: u32, count: 1}
+  - {va: 0x004f673c, width: u16, count: 1}
+  - {va: 0x004f673e, width: u16, count: 1}
+  - {va: 0x004f6740, width: u32, count: 1}
+  - {va: 0x004f6744, width: u32, count: 1}
+  - {va: 0x004f6748, width: u16, count: 1}
+  - {va: 0x004f674a, width: u16, count: 1}
+  - {va: 0x004f674c, width: u32, count: 1}
+  - {va: 0x004f6750, width: u32, count: 1}
+  - {va: 0x004f6754, width: u16, count: 1}
+  - {va: 0x004f6756, width: u16, count: 1}
+  - {va: 0x004f6758, width: u32, count: 1}
+  - {va: 0x004f675c, width: u32, count: 1}
+  - {va: 0x004f6760, width: u16, count: 1}
+  - {va: 0x004f6762, width: u16, count: 1}
+  - {va: 0x004f6764, width: u32, count: 1}
+  - {va: 0x004f6768, width: u32, count: 1}
+  - {va: 0x004f676c, width: u16, count: 1}
+  - {va: 0x004f676e, width: u16, count: 1}
+  - {va: 0x004f6770, width: u32, count: 1}
+  - {va: 0x004f6774, width: u32, count: 1}
+  - {va: 0x004f6778, width: u16, count: 1}
+  - {va: 0x004f677a, width: u16, count: 1}
+  - {va: 0x004f677c, width: u32, count: 1}
+  - {va: 0x004f6780, width: u32, count: 1}
+  - {va: 0x004f6784, width: u16, count: 1}
+  - {va: 0x004f6786, width: u16, count: 1}
+  - {va: 0x004f6788, width: u32, count: 1}
+  - {va: 0x004f678c, width: u32, count: 1}
+  - {va: 0x004f6790, width: u16, count: 1}
+  - {va: 0x004f6792, width: u16, count: 1}
+  - {va: 0x004f6794, width: u32, count: 1}
+  - {va: 0x004f6798, width: u32, count: 1}
+  - {va: 0x004f679c, width: u16, count: 1}
+  - {va: 0x004f679e, width: u16, count: 1}
+  - {va: 0x004f67a0, width: u32, count: 1}
+  - {va: 0x004f67a4, width: u32, count: 1}
+  - {va: 0x004f67a8, width: u16, count: 1}
+  - {va: 0x004f67aa, width: u16, count: 1}
+  - {va: 0x004f67ac, width: u32, count: 1}
+  - {va: 0x004f67b0, width: u32, count: 1}
+  - {va: 0x004f67b4, width: u16, count: 1}
+  - {va: 0x004f67b6, width: u16, count: 1}
+  - {va: 0x004f67b8, width: u32, count: 1}
+  - {va: 0x004f67bc, width: u32, count: 1}
+  - {va: 0x004f67c0, width: u16, count: 1}
+  - {va: 0x004f67c2, width: u16, count: 1}
+  - {va: 0x004f67c4, width: u32, count: 1}
+  - {va: 0x004f67c8, width: u32, count: 1}
+  - {va: 0x004f67cc, width: u16, count: 1}
+  - {va: 0x004f67ce, width: u16, count: 1}
+  - {va: 0x004f67d0, width: u32, count: 1}
+  - {va: 0x004f67d4, width: u32, count: 1}
+  - {va: 0x004f67d8, width: u16, count: 1}
+  - {va: 0x004f67da, width: u16, count: 1}
+  - {va: 0x004f67dc, width: u32, count: 1}
+  - {va: 0x004f67e0, width: u32, count: 1}
+  - {va: 0x004f67e4, width: u16, count: 1}
+  - {va: 0x004f67e6, width: u16, count: 1}
+  - {va: 0x004f67e8, width: u32, count: 1}
+  - {va: 0x004f67ec, width: u32, count: 1}
+  - {va: 0x004f67f0, width: u16, count: 1}
+  - {va: 0x004f67f2, width: u16, count: 1}
+  - {va: 0x004f67f4, width: u32, count: 1}
+  - {va: 0x004f67f8, width: u32, count: 1}
+  - {va: 0x004f67fc, width: u16, count: 1}
+  - {va: 0x004f67fe, width: u16, count: 1}
+  - {va: 0x004f6800, width: u32, count: 1}
+  - {va: 0x004f6804, width: u32, count: 1}
+  - {va: 0x004f6808, width: u16, count: 1}
+  - {va: 0x004f680a, width: u16, count: 1}
+  - {va: 0x004f680c, width: u32, count: 1}
+  - {va: 0x004f6810, width: u32, count: 1}
+  - {va: 0x004f6814, width: u16, count: 1}
+  - {va: 0x004f6816, width: u16, count: 1}
+  - {va: 0x004f6818, width: u32, count: 1}
+  - {va: 0x004f681c, width: u32, count: 1}
+  - {va: 0x004f6820, width: u16, count: 1}
+  - {va: 0x004f6822, width: u16, count: 1}
+  - {va: 0x004f6824, width: u32, count: 1}
+  - {va: 0x004f6828, width: u32, count: 1}
+  - {va: 0x004f682c, width: u16, count: 1}
+  - {va: 0x004f682e, width: u16, count: 1}
+  - {va: 0x004f6830, width: u32, count: 1}
+  - {va: 0x004f6834, width: u32, count: 1}
+  - {va: 0x004f6838, width: u16, count: 1}
+  - {va: 0x004f683a, width: u16, count: 1}
+  - {va: 0x004f683c, width: u32, count: 1}
+  - {va: 0x004f6840, width: u32, count: 1}
+  - {va: 0x004f6844, width: u16, count: 1}
+  - {va: 0x004f6846, width: u16, count: 1}
+  - {va: 0x004f6848, width: u32, count: 1}
+  - {va: 0x004f684c, width: u32, count: 1}
+  - {va: 0x004f6850, width: u16, count: 1}
+  - {va: 0x004f6852, width: u16, count: 1}
+  - {va: 0x004f6854, width: u32, count: 1}
+  - {va: 0x004f6858, width: u32, count: 1}
+  - {va: 0x004f685c, width: u16, count: 1}
+  - {va: 0x004f685e, width: u16, count: 1}
+  - {va: 0x004f6860, width: u32, count: 1}
+  - {va: 0x004f6864, width: u32, count: 1}
+  - {va: 0x004f6868, width: u16, count: 1}
+  - {va: 0x004f686a, width: u16, count: 1}
+  - {va: 0x004f686c, width: u32, count: 1}
+  - {va: 0x004f6870, width: u32, count: 1}
+  - {va: 0x004f6874, width: u16, count: 1}
+  - {va: 0x004f6876, width: u16, count: 1}
+  - {va: 0x004f6878, width: u32, count: 1}
+  - {va: 0x004f687c, width: u32, count: 1}
+  - {va: 0x004f6880, width: u16, count: 1}
+  - {va: 0x004f6882, width: u16, count: 1}
+  - {va: 0x004f6884, width: u32, count: 1}
+  - {va: 0x004f6888, width: u32, count: 1}
+  - {va: 0x004f688c, width: u16, count: 1}
+  - {va: 0x004f688e, width: u16, count: 1}
+  - {va: 0x004f6890, width: u32, count: 1}
+  - {va: 0x004f6894, width: u32, count: 1}
+  - {va: 0x004f6898, width: u16, count: 1}
+  - {va: 0x004f689a, width: u16, count: 1}
+  - {va: 0x004f689c, width: u32, count: 1}
+  - {va: 0x004f68a0, width: u32, count: 1}
+  - {va: 0x004f68a4, width: u16, count: 1}
+  - {va: 0x004f68a6, width: u16, count: 1}
+  - {va: 0x004f68a8, width: u32, count: 1}
+  - {va: 0x004f68ac, width: u32, count: 1}
+  - {va: 0x004f68b0, width: u16, count: 1}
+  - {va: 0x004f68b2, width: u16, count: 1}
+  - {va: 0x004f68b4, width: u32, count: 1}
+  - {va: 0x004f68b8, width: u32, count: 1}
+  - {va: 0x004f68bc, width: u16, count: 1}
+  - {va: 0x004f68be, width: u16, count: 1}
+  - {va: 0x004f68c0, width: u32, count: 1}
+  - {va: 0x004f68c4, width: u32, count: 1}
+  - {va: 0x004f68c8, width: u16, count: 1}
+  - {va: 0x004f68ca, width: u16, count: 1}
+  - {va: 0x004f68cc, width: u32, count: 1}
+  - {va: 0x004f68d0, width: u32, count: 1}
+  - {va: 0x004f68d4, width: u16, count: 1}
+  - {va: 0x004f68d6, width: u16, count: 1}
+  - {va: 0x004f68d8, width: u32, count: 1}
+  - {va: 0x004f68dc, width: u32, count: 1}
+  - {va: 0x004f68e0, width: u16, count: 1}
+  - {va: 0x004f68e2, width: u16, count: 1}
+  - {va: 0x004f68e4, width: u32, count: 1}
+  - {va: 0x004f68e8, width: u32, count: 1}
+  - {va: 0x004f68ec, width: u16, count: 1}
+  - {va: 0x004f68ee, width: u16, count: 1}
+  - {va: 0x004f68f0, width: u32, count: 1}
+  - {va: 0x004f68f4, width: u32, count: 1}
+  - {va: 0x004f68f8, width: u16, count: 1}
+  - {va: 0x004f68fa, width: u16, count: 1}
+  - {va: 0x004f68fc, width: u32, count: 1}
+
+  # Highlight-box object templates 0x4f6318/38/58/78, passed to the box
+  # creator AudioBindEntry 0x4a1e40: the same 0x20-byte record as the main
+  # menu's 0x4f62f8 (+0 0x00038088, +0x18 a small index), whose two fields
+  # the width trace measured as u32. These four were only guessed ("words")
+  # and swapped as u16 pairs, so the option screens' red box (0x4f6358:
+  # team, endurance, practice and others; 0x4f6338: tournament) never drew.
+  # Verified in Amiberry: the CHOOSE TEAM SIZE box draws with u32.
+  - {name: g_boxTemplate2, va: 0x004f6318, width: u32, count: 1}
+  - {name: g_boxTemplate2_18, va: 0x004f6330, width: u32, count: 1}
+  - {name: g_boxTemplate3, va: 0x004f6338, width: u32, count: 1}
+  - {name: g_boxTemplate3_18, va: 0x004f6350, width: u32, count: 1}
+  - {name: g_boxTemplate4, va: 0x004f6358, width: u32, count: 1}
+  - {name: g_boxTemplate4_18, va: 0x004f6370, width: u32, count: 1}
+  - {name: g_boxTemplate5, va: 0x004f6378, width: u32, count: 1}
+  - {name: g_boxTemplate5_18, va: 0x004f6390, width: u32, count: 1}
+
+  # g_screenH (horizon Y clamp, initialized to 0x01e0 in data.c): every x86
+  # access is 16-bit (`mov word ptr [g_screenH], ...` / `mov ax, word ptr`).
+  - {name: g_screenH, va: 0x004f623c, width: u16, count: 1}

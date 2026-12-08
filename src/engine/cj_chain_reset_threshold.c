@@ -118,50 +118,89 @@ extern unsigned int g_fightAxisPosY;
 extern void ScaledLoadJmpIfNonzero(void);
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void CjChainResetThreshold(void)
+#include "portable/mem_model.h"
 
+#define CJ_NODE         (*(unsigned int *)MK4_VA(unsigned int, 0x54205cu))
+#define CJ_CUR_NODE     (*(unsigned int *)MK4_VA(unsigned int, 0x542044u))
+#define CJ_ENTITY_IDX   (*(unsigned int *)MK4_VA(unsigned int, 0x542048u))
+#define CJ_SCRATCH_6C   (*(unsigned int *)MK4_VA(unsigned int, 0x54206cu))
+#define CJ_SCRATCH_70   (*(unsigned int *)MK4_VA(unsigned int, 0x542070u))
+#define CJ_SCRATCH_74   (*(unsigned int *)MK4_VA(unsigned int, 0x542074u))
+#define CJ_SCRATCH_78   (*(unsigned int *)MK4_VA(unsigned int, 0x542078u))
+#define CJ_FRAME_PAUSE  (*(unsigned int *)MK4_VA(unsigned int, 0x541e6cu))
+#define CJ_P1_NODE      (*(unsigned int *)MK4_VA(unsigned int, 0x538158u))
+#define CJ_P1_PROBE     (*(unsigned int *)MK4_VA(unsigned int, 0x538038u))
+#define CJ_P2_PROBE     (*(unsigned int *)MK4_VA(unsigned int, 0x53803cu))
+
+/* One fighter's per-tick chain step (node in 0x54205c; called once per side
+ * by DualInstallCallSwap_CjChainResetThreshold_then_CjChainResetThreshold).
+ * Runs the node's +0x44 callback first; a frame pause raised by it ends the
+ * tick. While +0x4c is set it is accumulated into +0x70. When the sum is
+ * non-negative and +0x58 + +0x70 + (node +0x18)->+0x34 reaches +0x48, the
+ * step ends: +0x6c..+0x80 and +0x4c are cleared, +0x58 takes +0x48, the
+ * linked node's +0x34 is cleared, and the side's probe node (0x538038 for
+ * P1, 0x53803c for P2) runs its +0x4c continuation via
+ * ScaledLoadJmpIfNonzero. Both tests are signed, as in the original (js, jl).
+ * The scratch globals 0x542044..0x542078 are written as the original does;
+ * later code may read them. */
+void CjChainResetThreshold(void)
 {
-  int iVar1;
-  int iVar2;
-  bool bVar3;
-  
-  if ((g_cj_0054205c != 0) &&
-     (((g_walkCallback = *(code **)(g_cj_0054205c * 4 + 0x44), g_walkCallback == (code *)0x0 ||
-       ((g_currentNodeIdx) = g_walkCallback, (*g_walkCallback)(), g_framePauseFlag == 0)) &&
-      (g_eventQueueCurrent = MK4_NODE_AT(int, g_cj_0054205c, 0x4c), g_eventQueueCurrent != 0)))) {
-    g_walkCallback = (code *)(g_eventQueueCurrent + MK4_NODE_AT(int, g_cj_0054205c, 0x70));
-    bVar3 = -1 < (int)g_walkCallback;
-    *(code **)(g_cj_0054205c * 4 + 0x70) = g_walkCallback;
-    if (bVar3) {
-      (g_currentNodeIdx) = *(code **)(g_cj_0054205c * 4 + 0x18);
-      g_chainAccumCur = MK4_NODE_AT(int, (int)(g_currentNodeIdx), 0x34);
-      g_eventQueueCurrent = MK4_NODE_AT(int, g_cj_0054205c, 0x48);
-      g_eventQueueWorkType = g_walkCallback + MK4_NODE_AT(int, g_cj_0054205c, 0x58) + g_chainAccumCur;
-      if (g_eventQueueCurrent <= (int)g_eventQueueWorkType) {
-        iVar1 = g_cj_0054205c * 4;
-        iVar2 = g_cj_0054205c * 4;
-        *(undefined4 *)(iVar1 + 0x6c) = 0;
-        *(undefined4 *)(iVar1 + 0x70) = 0;
-        *(undefined4 *)(iVar1 + 0x74) = 0;
-        *(undefined4 *)(iVar1 + 0x78) = 0;
-        *(undefined4 *)(iVar1 + 0x7c) = 0;
-        *(undefined4 *)(iVar1 + 0x80) = 0;
-        *(undefined4 *)(iVar1 + 0x4c) = 0;
-        *(undefined4 *)(iVar1 + 0x58) = *(undefined4 *)(iVar2 + 0x48);
-        g_eventQueueCurrent = 0;
-        (g_currentNodeIdx) = *(code **)(g_cj_0054205c * 4 + 0x18);
-        g_walkCallback = *(code **)((int)(g_currentNodeIdx) * 4 + 0x34);
-        MK4_NODE_AT(undefined4, (int)(g_currentNodeIdx), 0x34) = 0;
-        g_eventQueuePending = g_dualB_00538038;
-        if (g_cj_0054205c != g_player1NodeIdx) {
-          g_eventQueuePending = g_dualB_0053803c;
-        }
-        ScaledLoadJmpIfNonzero();
-      }
+    unsigned int node = CJ_NODE;
+    unsigned int cb, step, sum, link, height, limit;
+
+    if (node == 0)
+        return;
+
+    cb = MK4_NODE_AT(unsigned int, node, 0x44);
+    CJ_SCRATCH_6C = cb;
+    if (cb != 0) {
+        CJ_CUR_NODE = cb;
+        ((void (*)(void))MK4_ResolveCode(cb))();
+        if (CJ_FRAME_PAUSE != 0)
+            return;
+        node = CJ_NODE;
     }
-  }
-  return;
+
+    step = MK4_NODE_AT(unsigned int, node, 0x4c);
+    CJ_SCRATCH_70 = step;
+    if (step == 0)
+        return;
+    sum = step + MK4_NODE_AT(unsigned int, node, 0x70);
+    CJ_SCRATCH_6C = sum;
+    MK4_NODE_AT(unsigned int, node, 0x70) = sum;
+    if ((int)sum < 0)
+        return;
+
+    node = CJ_NODE;
+    link = MK4_NODE_AT(unsigned int, node, 0x18);
+    CJ_CUR_NODE = link;
+    CJ_SCRATCH_78 = MK4_NODE_AT(unsigned int, link, 0x34);
+    limit = MK4_NODE_AT(unsigned int, node, 0x48);
+    CJ_SCRATCH_70 = limit;
+    height = MK4_NODE_AT(unsigned int, node, 0x58) + CJ_SCRATCH_78 + CJ_SCRATCH_6C;
+    CJ_SCRATCH_74 = height;
+    if ((int)height < (int)limit)
+        return;
+
+    MK4_NODE_AT(unsigned int, node, 0x6c) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x70) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x74) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x78) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x7c) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x80) = 0;
+    MK4_NODE_AT(unsigned int, node, 0x4c) = 0;
+    limit = MK4_NODE_AT(unsigned int, node, 0x48);
+    CJ_SCRATCH_6C = limit;
+    MK4_NODE_AT(unsigned int, node, 0x58) = limit;
+    CJ_SCRATCH_70 = 0;
+
+    link = MK4_NODE_AT(unsigned int, CJ_NODE, 0x18);
+    CJ_CUR_NODE = link;
+    CJ_SCRATCH_6C = MK4_NODE_AT(unsigned int, link, 0x34);
+    MK4_NODE_AT(unsigned int, link, 0x34) = 0;
+
+    CJ_ENTITY_IDX = (CJ_NODE == CJ_P1_NODE) ? CJ_P1_PROBE : CJ_P2_PROBE;
+    ScaledLoadJmpIfNonzero();
 }
 #else
 __declspec(naked) void CjChainResetThreshold(void) {

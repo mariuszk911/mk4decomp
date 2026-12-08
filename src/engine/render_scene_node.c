@@ -60,6 +60,7 @@ extern void ZBucketClampStore(void);
 #ifdef NON_MATCHING
 #include "portable/mem_model.h"
 #include "portable/code_va.h"
+#include "portable/q12.h"
 
 #ifndef MK4_ARENA   /* aliased below for the relocated targets */
 extern unsigned int g_currentNodeIdx, g_currentNodeFlags, g_walkCallback, g_baseSel;
@@ -343,17 +344,14 @@ static unsigned mk4_path_c[10], mk4_path_tick;
                 goto emit;
             g_currentNodeIdx = MK4_UNPTR(&g_dispatchSave1525);
             if ((g_xformDirtyFlags & 0x30) == 0) {
-                g_dispatchSave1525 = 0x1000;
-                g_dispatchSave1526 = 0;
-                g_dispatchSave1527 = 0x1000;
-                g_dispatchSave1528 = 0;
-                g_dispatchSave1529 = 0x1000;
+                /* a 3x3 Q12 identity: nine s16 entries at 0xab4838 */
+                MK4_Q12_MAT3_DIAG(MK4_VA(short, 0xab4838u), 0x1000);
             } else {
                 *(unsigned int *)MK4_VA(unsigned int, 0x7af994u) = g_dispatchSave1555;
                 *(unsigned int *)MK4_VA(unsigned int, 0x7af990u) = g_dispatchSave1554;
                 *(unsigned int *)MK4_VA(unsigned int, 0x7af99cu) = g_dispatchSave1557;
                 *(unsigned int *)MK4_VA(unsigned int, 0x7af998u) = g_dispatchSave1556;
-                g_mat3x3_007af9a0 = g_dispatchSave1558;
+                g_mat3x3_007af9a0 = *MK4_VA(short, 0xab4d68u);   /* m[8] of the s16 matrix at 0xab4d58 */
                 MatrixTransform3x3Q12(MK4_NODE(short, g_dualC),
                                       (short *)&g_dispatchSave1525);
             }
@@ -419,7 +417,7 @@ emit:
         }
     } else {
         sub = MK4_NODE_AT(unsigned int, g_dualD, 4);
-        g_eventQueuePending = sub;
+        g_eventQueuePending = sub;    /* 0x542048, a.k.a. g_xformEntityIdx */
         if (sub == 0) {
             MK4_PATH(6);
             g_currentNodeIdx = node;

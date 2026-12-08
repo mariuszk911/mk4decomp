@@ -38,7 +38,22 @@ void MK4_PalShutdown(void);
  * renderer call sites convert. */
 void MK4_PalFrameBegin(void);
 void MK4_PalFramePresent(void);
-/* Blit a 16bpp (RGB-555, the engine's native) software framebuffer. */
+
+/* Runtime renderer selection for the ports. Modes 1 and 2 request the shared
+ * GPU/GLES backend; modes 3 and 5 select software; mode 4 ("windowed S/W",
+ * the PC default and ESC) keeps the current renderer. The engine itself
+ * stays in mode 5 so the game emits SW-semantics draw flags; GPU vs software
+ * is the backend state (g_mk4Raster), not the engine mode word.
+ * Returns 1 if the GPU backend is active afterwards. */
+int MK4_PalSetRenderMode(int mode);   /* 6 = software, windowed (SDL F8) */
+/* Toggle fullscreen without changing the renderer (SDL port: F11). */
+void MK4_PalToggleFullscreen(void);
+/* Queue a lossless native-size screenshot of the next presented frame
+ * (SDL port: F10, written to ./screenshots/). */
+void MK4_PalScreenshot(void);
+/* Blit a 16bpp (RGB-555, the engine's native) software framebuffer; the next
+ * MK4_PalFramePresent shows it. Software renderer only: with a GPU backend
+ * (g_mk4Raster) pictures go through its blit555. */
 void MK4_PalBlit555(const unsigned short *pixels, int w, int h);
 
 /* --- Input -------------------------------------------------------------- */
@@ -54,14 +69,43 @@ unsigned MK4_PalTicksMs(void);          /* timeGetTime / QueryPerformanceCounter
 void     MK4_PalDelayMs(unsigned ms);
 
 /* --- Audio -------------------------------------------------------------- */
-/* DirectSound replacement: open a stream, push PCM, close. The mixer stays
- * in the engine; the PAL only owns the device. */
-int  MK4_PalAudioOpen(int freq, int channels, int bits);
-void MK4_PalAudioSubmit(const void *pcm, int nbytes);
-void MK4_PalAudioClose(void);
+/* The PAL only owns the output device. The mixer and the DirectSound shim are
+ * shared (src/platform/common/); the backend pulls samples from them.
+ *
+ * Output is always interleaved signed 16-bit stereo in the host's byte order.
+ * `fill` runs on the backend's audio thread / interrupt (AHI): it must not
+ * block and, on the Amiga, must not call DOS or Intuition. */
+typedef void (*MK4AudioFill)(void *user, short *out, int frames);
+
+/* Open the device near `rate` Hz and start pulling through `fill`.
+ * Returns the rate actually obtained (> 0), or -1 (the game then runs silent). */
+int  MK4_PalAudioStart(unsigned rate, MK4AudioFill fill, void *user);
+void MK4_PalAudioStop(void);
+/* Exclude the audio callback while shared mixer state changes. The mixer never
+ * nests them. This must be real mutual exclusion against the callback: SDL's
+ * device lock is; on the Amiga it must also hold off the AHI soft interrupt
+ * (e.g. Forbid/Disable around the short critical sections, or a lock the
+ * interrupt side honours). The callback itself does not take it. */
+void MK4_PalAudioLock(void);
+void MK4_PalAudioUnlock(void);
+
+/* --- Files -------------------------------------------------------------- */
+/* Folder the game's data files live in (the disc files, Music/), with a
+ * trailing separator; "" means the current directory / PROGDIR:. */
+const char *MK4_PalDataDir(void);
 
 /* --- Process ------------------------------------------------------------ */
 void MK4_PalExit(int code);             /* ExitProcess */
+
+/* Last-resort error reporter: log the message, tear the platform down, exit.
+ * Backends that can keep running after a warning use ShowErrorMessage for
+ * the soft case; this one is for callers that would otherwise use a null
+ * result (the engine's heap failure path is the first such caller). */
+#if defined(__GNUC__)
+void MK4_PalFatal(const char *msg) __attribute__((noreturn));
+#else
+void MK4_PalFatal(const char *msg);
+#endif
 
 /* --- Engine entry points the main loop drives -------------------------- */
 /* Provided by the engine (portable C) as its call sites convert. The SDL main

@@ -201,7 +201,7 @@ extern void ProjectVertex(void);
 #define g_rangeBase (*(unsigned int *)MK4_VA(unsigned int, 0x53a46cu))
 #define g_rangeSqLimit (*(unsigned int *)MK4_VA(unsigned int, 0x53a180u))
 #define g_stateCountdown (*(unsigned int *)MK4_VA(unsigned int, 0x53a3c0u))
-#define g_tickCurMask (*(unsigned int *)MK4_VA(unsigned int, 0xab4e20u))
+#define g_tickCurMask (*(unsigned short *)MK4_VA(unsigned short, 0xab4e20u))   /* a 16-bit word */
 #define g_triStripRingA (*(unsigned int *)MK4_VA(unsigned int, 0x7af9b4u))
 #define g_triStripRingB (*(unsigned int *)MK4_VA(unsigned int, 0x7af984u))
 #define g_triStripX0 (*(short *)MK4_VA(short, 0x7af95cu))
@@ -301,8 +301,10 @@ void BillboardSheetDualEmit(unsigned char *sheet_ptr, unsigned int mat)
             (*MK4_VA(unsigned char, 0x4f6238u
                      + (*(unsigned char *)MK4_PTR(sheet + 1) & 3u)) & 3u) << 7);
     f1 = (unsigned short)(f & 0x180u);
-    t = *(unsigned char *)MK4_PTR(textbl
-            + (unsigned int)*(unsigned char *)MK4_PTR(sheet + 2) * 4u + 2);
+    /* Texture slot records at textbl+idx*4 are two u16s written by geo.c;
+     * read the u16 at +2 by value so the low byte is endian-neutral. */
+    t = *(unsigned short *)MK4_PTR(textbl
+            + (unsigned int)*(unsigned char *)MK4_PTR(sheet + 2) * 4u + 2) & 0xffu;
     f2 = (unsigned short)(f ^ ((t ^ (f & 0xffu)) & 0xfu));
     f1 = (unsigned short)(f1 ^ (((f2 & 0xffu) ^ (f1 & 0xffu)) & 0xfu));
 
@@ -381,7 +383,7 @@ void BillboardSheetDualEmit(unsigned char *sheet_ptr, unsigned int mat)
                     && ((unsigned short *)rec1)[0] == ((unsigned short *)rec2)[4]
                     && ((unsigned short *)rec1)[4] == ((unsigned short *)rec1)[2]
                     && ((unsigned short *)rec1)[5] == ((unsigned short *)rec2)[5]) {
-                    ((unsigned char *)rec1)[0x1a] |= 0x20;
+                    ((unsigned short *)rec1)[0xd] |= 0x20;   /* low byte of the u16 flags */
                     Helper_DrawCursor(rec1);
                     ((unsigned short *)rec1)[0xd] &= 0xffdfu;
                 } else {

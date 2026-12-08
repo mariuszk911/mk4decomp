@@ -30,6 +30,9 @@ extern unsigned int g_xformEntityIdx;
 #endif
 
 extern void Thunk_Thunk_0049cbc0_0049cbb0(void);
+#ifdef NON_MATCHING
+extern void Thunk_ChainNodeInit(void);
+#endif
 extern void MStackPush4IndirectCall(void);
 extern void DualScaledStoreZero(void);
 
@@ -40,7 +43,16 @@ void IterLoad_g_scaledInit_00542048_then_Thunk_Thunk_0049cbc0(int arg) {
     g_xformEntityIdx = *(unsigned int *)MK4_PTR((p * 4));
     p++;
     g_eventQueueTotal = p;
+#ifdef NON_MATCHING
+    /* The original ends with `jmp 0x49cbd0` (Thunk_ChainNodeInit -> ChainNodeInit
+     * 0x41fa50). The matching build keeps the call below as it was; the
+     * portable build calls the real target. The old callee (0x49cbb0 ->
+     * 0x41f840) is a different function, so ChainNodeInit never ran when a
+     * state installed its nodes. */
+    Thunk_ChainNodeInit();
+#else
     Thunk_Thunk_0049cbc0_0049cbb0();
+#endif
 }
 
 /* @addr 0x0048fd30 */

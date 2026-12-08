@@ -19,11 +19,20 @@ extern unsigned int g_currentNodeIdx;
 
 extern void Dirty4Branch_MStackPushDual_StackPop_00428390(void);
 extern void EsiInstallChainCallIndirect(void);
+#ifdef NON_MATCHING
+#include "portable/code_va.h"
+#endif
 
 void MStackPushDualJmp(void) {
     int top = g_matrixStackTop;
     top++;
     g_matrixStackTop = top;
+#ifdef NON_MATCHING
+    /* the matrix-stack slot holds a code VA, not a host function pointer */
+    *(unsigned int *)MK4_PTR((unsigned int)top * 4) =
+        MK4_CODE_VA(Dirty4Branch_MStackPushDual_StackPop_00428390);
+#else
     *(void(**)(void))((unsigned int)top * 4) = Dirty4Branch_MStackPushDual_StackPop_00428390;
+#endif
     EsiInstallChainCallIndirect();
 }

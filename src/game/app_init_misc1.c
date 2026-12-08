@@ -4,7 +4,7 @@
  * engine PAINTS INTO THAT PAGE ITSELF at boot.
  *
  * The port had the first half of this function open-coded in the SDL backend
- * (engine_video.c reads build/assets/menu.tga straight into slot 15) and the
+ * (engine_video.c reads build/linux/assets/menu.tga straight into slot 15) and the
  * second half nowhere at all, which is why the menu drew but its selection
  * cursor did not. DrawMenu's cursor quad is a RECT sampling texture slot 15,
  * column `pulse`, rows 0x50..0x5b - and rows 0x50..0x5b of menu.tga are black.
@@ -56,8 +56,15 @@ extern int MK4_MapVirtualKeyChar(int vk);
 /* 256 key-label pointers, indexed by virtual-key code. */
 #define g_keyNameTable ((unsigned int *)MK4_VA(unsigned int, 0x004f5398u))
 
+#ifdef TARGET_AMIGA
+/* Literal path/mode: the hash is over the normalized DOS path, and the
+ * decomp VA for this string belongs to the reference image only. */
+#define MENU_TGA_PATH  "c:\\source\\mk4\\win\\menu.tga"
+#define MODE_RB        "rb"
+#else
 #define MENU_TGA_PATH  ((const char *)MK4_PTR(0x004f613cu))   /* c:\source\mk4\win\menu.tga */
 #define MODE_RB        ((const char *)MK4_PTR(0x004d505cu))   /* "rb" */
+#endif
 
 /* x87 truncation plus a -0.5 bias is round-half-up. */
 static int pal_round(float v)

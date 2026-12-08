@@ -33,7 +33,12 @@ extern void (*g_iatPtr)(void);
 void IncStoreCallIATDec(void) {
     g_matrixStackTop++;
     *(unsigned int *)MK4_PTR((g_matrixStackTop * 4)) = g_eventQueueChild;
+#ifdef NON_MATCHING
+    /* `call [0x542058]`: the slot holds a code VA, not a host pointer */
+    ((void (*)(void))MK4_ResolveCode(*MK4_VA(unsigned int, 0x542058u)))();
+#else
     g_iatPtr();
+#endif
     if (g_framePauseFlag != 0) {
         return;
     }

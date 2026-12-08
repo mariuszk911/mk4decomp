@@ -175,34 +175,40 @@ extern unsigned int g_chain_disp_28_460b60;
 extern void FiveCallGuardSetTail(void);
 
 #ifdef NON_MATCHING
-/* Ghidra-decompiled twin - behavior not yet runtime-verified */
-void StateSnapshotDispatch(int param_1)
+extern void GuardedScaledChainJmpIndirect(int va);
 
+/* 0x460b60. `record` is the VA of a snapshot record: its first word becomes
+ * the group's animation (+0x24, repeat count +0x28 cleared) and its second
+ * is queued on the controller (+0x04). Then the tail at 0x460c00 runs the
+ * chain record at 0x4e9fc0 and pushes the continuation 0x460c40 (a code VA)
+ * before handing over to EsiInstallChainCallIndirect. */
+void StateSnapshotDispatch(int record)
 {
-  int *piVar1;
-  
-  CopyJmp_GuardedChainPushSetCallPop_g_currentNodeIdx();
-  if (g_framePauseFlag != 0) {
-    return;
-  }
-  g_cj_00542058 = *MK4_NODE(undefined4, (param_1 >> 2));
-  g_cj_00542054 = (param_1 >> 2) + 1;
-  piVar1 = (int *)MK4_PTR((g_baseSel * 4 + 4));
-  (g_currentNodeIdx) = *piVar1;
-  *MK4_NODE(undefined4, (g_currentNodeIdx)) = MK4_NODE_AT(undefined4, g_cj_00542054, 0);
-  (g_currentNodeIdx) = (g_currentNodeIdx) + 1;
-  *piVar1 = (g_currentNodeIdx);
-  MK4_NODE_AT(undefined4, g_cj_0054205c, 0x24) = g_cj_00542058;
-  g_walkCallback = 0;
-  MK4_NODE_AT(undefined4, g_cj_0054205c, 0x28) = 0;
-  GuardedScaledChainJmpIndirect(&(*(unsigned int *)MK4_VA(unsigned int, 0x4e9fc0)));
-  if (g_framePauseFlag == 0) {
-    g_matrixStackTop = g_matrixStackTop + 1;
-    *(undefined **)MK4_PTR(((int)g_matrixStackTop * 4)) = &(*(unsigned int *)MK4_VA(unsigned int, 0x460c40));
+    unsigned int group = g_cj_0054205c;        /* g_fightGroupHead */
+
+    CopyJmp_GuardedChainPushSetCallPop_g_currentNodeIdx();
+    if (g_framePauseFlag != 0)
+        return;
+
+    g_cj_00542054 = (unsigned int)(record >> 2);
+    g_cj_00542058 = *MK4_NODE(unsigned int, g_cj_00542054);
+    g_cj_00542054++;
+    g_currentNodeIdx = MK4_NODE_AT(unsigned int, g_baseSel, 0x04);
+    *MK4_NODE(unsigned int, g_currentNodeIdx) = *MK4_NODE(unsigned int, g_cj_00542054);
+    g_currentNodeIdx++;
+    MK4_NODE_AT(unsigned int, g_baseSel, 0x04) = g_currentNodeIdx;
+
+    MK4_NODE_AT(unsigned int, group, 0x24) = g_cj_00542058;
+    g_walkCallback = 0;
+    MK4_NODE_AT(unsigned int, group, 0x28) = 0;
+
+    /* 0x460c00 */
+    GuardedScaledChainJmpIndirect(0x4e9fc0);
+    if (g_framePauseFlag != 0)
+        return;
+    g_matrixStackTop++;
+    *(unsigned int *)MK4_PTR(g_matrixStackTop * 4) = 0x00460c40u;   /* code VA */
     EsiInstallChainCallIndirect();
-    return;
-  }
-  return;
 }
 #else
 __declspec(naked) void StateSnapshotDispatch(void) {

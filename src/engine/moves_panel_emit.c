@@ -208,7 +208,7 @@ extern void SunbeamSpriteEmit(void);
 #define g_rangeBase (*(unsigned int *)MK4_VA(unsigned int, 0x53a46cu))
 #define g_rangeSqLimit (*(unsigned int *)MK4_VA(unsigned int, 0x53a180u))
 #define g_stateCountdown (*(unsigned int *)MK4_VA(unsigned int, 0x53a3c0u))
-#define g_tickCurMask (*(unsigned int *)MK4_VA(unsigned int, 0xab4e20u))
+#define g_tickCurMask (*(unsigned short *)MK4_VA(unsigned short, 0xab4e20u))   /* a 16-bit word */
 #define g_tickW1 (*(unsigned int *)MK4_VA(unsigned int, 0x543550u))
 #define g_triStripRingA (*(unsigned int *)MK4_VA(unsigned int, 0x7af9b4u))
 #define g_triStripRingB (*(unsigned int *)MK4_VA(unsigned int, 0x7af984u))

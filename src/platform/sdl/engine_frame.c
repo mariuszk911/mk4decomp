@@ -11,6 +11,7 @@
  */
 #include <SDL2/SDL.h>
 #include "platform/pal.h"
+#include "platform/hotkey.h"
 
 #include <stdlib.h>
 
@@ -19,6 +20,104 @@ static unsigned int g_mk4ArenaSlotVA;
 #include <string.h>
 #include <stdio.h>
 #include "portable/mem_model.h"
+
+/* --- rolling fighter ring for the F12 dump ------------------------------- */
+#define MK4_FIGHT_RING 1800
+typedef struct {
+    unsigned frame, dir, pad, st, ing;
+    unsigned p[2];
+    int pos[2][3];
+    unsigned phys[2][3];
+    unsigned anim[2], alen[2];
+    int af[2];
+    int cam[3];
+    unsigned fl[2], nx[2], kind[2];
+} Mk4FightSample;
+static Mk4FightSample s_fightRing[MK4_FIGHT_RING];
+static unsigned s_fightWr, s_fightCnt;
+
+static void mk4_fight_sample(unsigned frame)
+{
+    Mk4FightSample *s = &s_fightRing[s_fightWr % MK4_FIGHT_RING];
+    unsigned int p[2];
+    int i;
+
+    p[0] = *MK4_VA(unsigned int, 0x538158u);
+    p[1] = *MK4_VA(unsigned int, 0x53815cu);
+    s->frame = frame;
+    s->dir = *MK4_VA(unsigned int, 0x4d50b4u);   /* P1 bits 0..3, P2 8..11 */
+    s->pad = *MK4_VA(unsigned char, 0x4d50b8u);
+    s->st = *MK4_VA(unsigned int, 0x00ab438cu);
+    s->ing = *MK4_VA(unsigned int, 0x00537f94u);
+    { unsigned int cam = *MK4_VA(unsigned int, 0x52ab10u);
+      s->cam[0] = cam ? MK4_NODE_AT(int, cam, 0x54) : 0;
+      s->cam[1] = cam ? MK4_NODE_AT(int, cam, 0x58) : 0;
+      s->cam[2] = cam ? MK4_NODE_AT(int, cam, 0x5c) : 0; }
+    for (i = 0; i < 2; i++) {
+        unsigned int n = p[i];
+        s->p[i] = n;
+        s->pos[i][0] = n ? MK4_NODE_AT(int, n, 0x54) : 0;
+        s->pos[i][1] = n ? MK4_NODE_AT(int, n, 0x58) : 0;
+        s->pos[i][2] = n ? MK4_NODE_AT(int, n, 0x5c) : 0;
+        s->phys[i][0] = n ? MK4_NODE_AT(unsigned int, n, 0x44) : 0;
+        s->phys[i][1] = n ? MK4_NODE_AT(unsigned int, n, 0x48) : 0;
+        s->phys[i][2] = n ? MK4_NODE_AT(unsigned int, n, 0x4c) : 0;
+        s->anim[i] = n ? MK4_NODE_AT(unsigned int, n, 0x24) : 0;
+        s->alen[i] = s->anim[i] ? MK4_NODE_AT(unsigned int, s->anim[i], 4) : 0;
+        s->af[i] = n ? MK4_NODE_AT(int, n, 0x28) : 0;
+        s->fl[i] = n ? MK4_NODE_AT(unsigned int, n, 0x20) : 0;
+        s->nx[i] = n ? MK4_NODE_AT(unsigned int, n, 0x10) : 0;  /* next sibling */
+        s->kind[i] = n ? MK4_NODE_AT(unsigned int, n, 0x34) : 0;
+    }
+    s_fightWr++;
+    if (s_fightCnt < MK4_FIGHT_RING)
+        s_fightCnt++;
+}
+
+static void mk4_fight_dump(void)
+{
+    const char *path = getenv("MK4_FIGHTER_DUMP");
+    FILE *f;
+    unsigned start, k;
+    int pl, sl;
+
+    if (!path)
+        path = "/tmp/mk4_fight.log";
+    f = fopen(path, "w");
+    if (!f) {
+        SDL_Log("fight-dump: cannot open %s", path);
+        return;
+    }
+    fprintf(f, "# MK4 fighter ring dump: %u samples\n", s_fightCnt);
+    fprintf(f, "# dir bits 0..3=P1 U/D/L/R, 8..11=P2; pad bits 0/4 action\n");
+    for (pl = 0; pl < 2; pl++)
+        for (sl = 0; sl < 13; sl++)
+            fprintf(f, "BIND p%d slot %2d vk %d\n", pl + 1, sl,
+                    *MK4_VA(int, 0x543ab8u + (unsigned)sl * 8u +
+                                     (unsigned)pl * 4u));
+    start = (s_fightCnt == MK4_FIGHT_RING) ? s_fightWr : 0;
+    for (k = 0; k < s_fightCnt; k++) {
+        const Mk4FightSample *s =
+            &s_fightRing[(start + k) % MK4_FIGHT_RING];
+        fprintf(f,
+                "F%-5u P1 %06x pos=[%7d %7d %7d] phys=[%08x %08x %08x] "
+                "anim=%08x af=%-4d len=%-4d fl=%08x nx=%08x k=%02x | "
+                "P2 %06x pos=[%7d %7d %7d] phys=[%08x %08x %08x] "
+                "anim=%08x af=%-4d len=%-4d fl=%08x nx=%08x k=%02x | "
+                "cam=[%d %d %d] dir=%04x pad=%02x st=%x ing=%x\n",
+                s->frame,
+                s->p[0], s->pos[0][0], s->pos[0][1], s->pos[0][2],
+                s->phys[0][0], s->phys[0][1], s->phys[0][2],
+                s->anim[0], s->af[0], s->alen[0], s->fl[0], s->nx[0], s->kind[0],
+                s->p[1], s->pos[1][0], s->pos[1][1], s->pos[1][2],
+                s->phys[1][0], s->phys[1][1], s->phys[1][2],
+                s->anim[1], s->af[1], s->alen[1], s->fl[1], s->nx[1], s->kind[1],
+                s->cam[0], s->cam[1], s->cam[2],
+                s->dir, s->pad, s->st, s->ing);
+    }
+    fclose(f);
+    SDL_Log("fight-dump: wrote %s (%u samples)", path, s_fightCnt);
+}
 
 extern void MainLoopStep(void);
 extern void MK4_NativeVideoInit(void);
@@ -38,6 +137,8 @@ extern void MK4_NativeVideoPresent(void);
 extern void MK4_NativeVideoClaimTexSlots(void);
 extern int Input_GetAsyncKey(int);
 extern void ResetConfigToDefaults(void);
+extern int  DSound_Init(void *hwnd);    /* src/platform/common/engine_audio.c */
+extern void MK4_AudioFrame(void);
 extern void AppInit_PreInstall(void);   /* FILESYS: open the archive, read its directory */
 extern void AppInit_Misc1(void);        /* key labels; menu.tga -> slot 15; the cursor bars */
 extern void AppInit_Misc2(void);        /* heap: clear 3 MB, seed the free head */
@@ -61,6 +162,10 @@ static void MK4_EngineStateInit(void)
      * comes through the FILESYS archive, and a lookup against an unread
      * directory is fatal rather than a miss. */
     AppInit_PreInstall();
+    /* Sound: the shim and mixer over the PAL device. With no audio device this
+     * returns 0 and the game runs silent, like a failed DirectSoundCreate. */
+    if (!DSound_Init(0))
+        SDL_Log("audio: no sound device, running silent");
     SDL_Log("filesys: %u entries from the archive directory",
             *(unsigned int *)MK4_VA(unsigned int, 0x007af4e4u));
     /* Loads menu.tga into texture slot 15 and then PAINTS the 32 gradient
@@ -91,6 +196,8 @@ static void MK4_EngineStateInit(void)
      * the pad table is hardware state, and publishing it first would let the
      * config reset stamp over the device assignment. */
     { extern void MK4_NativeJoystickPublish(void); MK4_NativeJoystickPublish(); }
+    /* the player's saved settings over the defaults (ValidateInstall's load) */
+    { extern void MK4_ConfigLoad(void); MK4_ConfigLoad(); }
     MStackPackedInit();
     Set2FiveCallPauseJmp();
     if (getenv("MK4_TRACE_SCENE"))
@@ -204,7 +311,8 @@ void MK4_GameFrame(void)
          * game's own repeat suppression turns into a single move - fine
          * for one action, useless for walking a menu. This arms a real
          * two-frame press at each listed frame, so a headless run can
-         * navigate and select like a player. */
+         * navigate and select like a player. Like a real key-down, the
+         * press also goes to the WndProc shortcuts (F1/F2/F4 menus). */
         { static const char *seq; static int parsed;
           if (!parsed) { parsed = 1; seq = getenv("MK4_KEYS"); }
           if (seq) { const char *p = seq;
@@ -216,6 +324,7 @@ void MK4_GameFrame(void)
                     extern void MK4_NativeFakeKeyPress(int, int);
                     MK4_NativeFakeKeyPress(vk, 2);
                     SDL_Log("keys: frame %d press vk %d", f, vk);
+                    MK4_HotkeyKeyDown(vk);
                 }
                 if (*p == ',') p++; else break;
             } } }
@@ -535,14 +644,15 @@ void MK4_GameFrame(void)
               SDL_Log("select: idle counter forced to 1 at frame %d", frame);
           } }
 
-        /* MK4_POKE=<frame>:<va>=<hex>,<va>=<hex>,... - write arena dwords
-         * once, at that frame. The ablation tool: clearing a fighter handle
+        /* MK4_POKE=<frame>:<va>=<hex>,<va>=<hex>,...[;<frame>:...] - write
+         * arena dwords once, at that frame (';' starts another frame). The ablation tool: clearing a fighter handle
          * and diffing the frame is the only way to ask "is this thing
          * DRAWN", and a spatial diff of two free runs answers nothing (the
          * scene is animated). Pair it with MK4_FIXED_STEP=1 so the control
          * run is byte-identical to itself. */
         { const char *spec = getenv("MK4_POKE");
-          if (spec) { const char *p2 = spec; int f = 0;
+          for (; spec && *spec; spec = strchr(spec, ';') ? strchr(spec, ';') + 1 : 0) {
+            const char *p2 = spec; int f = 0;
             while (*p2 >= '0' && *p2 <= '9') f = f * 10 + (*p2++ - '0');
             if (f == (int)frame) { if (*p2 == ':') p2++;
                 while (*p2) { unsigned int va = 0, val = 0;
@@ -869,6 +979,39 @@ void MK4_GameFrame(void)
               if (cro) MK4_NODE_AT(int, cam, 0x68) = atoi(cro);
           } }
 
+        /* MK4_TRACE_FIGHTERS=<from>:<to>: both fighters' position and
+         * move/task state on every frame of the range, for move bugs that
+         * leave a fighter floating or misplaced. Diagnostic only. */
+        { const char *r = getenv("MK4_TRACE_FIGHTERS");
+          if (r) { int from = atoi(r); const char *c = strchr(r, ':');
+            int to = c ? atoi(c + 1) : 0x7fffffff;
+            if (frame >= from && frame <= to) {
+              unsigned int p1 = *MK4_VA(unsigned int, 0x538158u);
+              unsigned int p2 = *MK4_VA(unsigned int, 0x53815cu);
+              if (p1 && p2)
+                  SDL_Log("FTR f=%d p1 [%d %d %d] st=%x/%x p2 [%d %d %d] st=%x/%x"
+                          " p1+50=%d p2+50=%d",
+                          frame,
+                          MK4_NODE_AT(int, p1, 0x54), MK4_NODE_AT(int, p1, 0x58),
+                          MK4_NODE_AT(int, p1, 0x5c), MK4_NODE_AT(unsigned int, p1, 0x74),
+                          MK4_NODE_AT(unsigned int, p1, 0x84),
+                          MK4_NODE_AT(int, p2, 0x54), MK4_NODE_AT(int, p2, 0x58),
+                          MK4_NODE_AT(int, p2, 0x5c), MK4_NODE_AT(unsigned int, p2, 0x74),
+                          MK4_NODE_AT(unsigned int, p2, 0x84),
+                          MK4_NODE_AT(int, p1, 0x50), MK4_NODE_AT(int, p2, 0x50));
+            } } }
+
+        /* MK4_DUMP_PPM_EVERY=<n>:<prefix>: write the framebuffer every n
+         * frames to <prefix><frame>.ppm. Diagnostic only. */
+        { const char *s = getenv("MK4_DUMP_PPM_EVERY");
+          if (s) { int n = atoi(s); const char *c = strchr(s, ':');
+            if (n > 0 && c && frame % n == 0) {
+              extern void MK4_NativeVideoDump(const char *);
+              char path[512];
+              snprintf(path, sizeof path, "%s%05d.ppm", c + 1, frame);
+              MK4_NativeVideoDump(path);
+            } } }
+
         /* MK4_TRACE_POS=<frame>: where the two fighter groups and the
          * camera actually are in world space. The arena renders at the
          * right depth, so a fighter sitting far closer to the eye than the
@@ -934,6 +1077,14 @@ void MK4_GameFrame(void)
                       cam ? MK4_NODE_AT(int, cam, 0x5c) : 0,
                       *MK4_VA(int, 0x52ab04u), *MK4_VA(int, 0x52ab08u));
           } }
+
+        /* Rolling fighter ring: F12 dumps the last ~30 s to
+         * /tmp/mk4_fight.log (override with MK4_FIGHTER_DUMP). */
+        mk4_fight_sample((unsigned)frame);
+        if (g_mk4FighterDumpReq) {
+            g_mk4FighterDumpReq = 0;
+            mk4_fight_dump();
+        }
 
         if (getenv("MK4_BOOT_MATCHSTART")) {
             const char *at = getenv("MK4_BOOT_MATCHSTART");
@@ -1505,6 +1656,8 @@ void MK4_GameFrame(void)
         }
         frame++;
         MainLoopStep();      /* BeginFrame / GameLogicStep / DrawScene / Present */
+        MK4_AudioFrame();    /* apply the options-menu volumes, as UpdateWindowTitle does */
+        { extern void MK4_ConfigTick(void); MK4_ConfigTick(); }
     }
     MK4_NativeVideoPresent();/* arena framebuffer -> the SDL window */
 }
